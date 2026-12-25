@@ -181,6 +181,11 @@ async def test_debug_bounds_and_timeout(panel, monkeypatch):
     )
     assert response.status_code == 408
     worker.assert_awaited_once()
+    worker.side_effect = OverflowError
+    response = await client.post(
+        "debug-pattern", json={"pattern": pattern, "logText": "ok"}
+    )
+    assert response.status_code == 413 and "结果过大" in response.json()["detail"]
 
 
 async def test_help_only_serves_known_topics_to_active_panel(panel):

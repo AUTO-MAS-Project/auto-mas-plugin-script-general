@@ -186,6 +186,8 @@ async def debug_log_pattern(
         error, multiline, rows = await debug_pattern_isolated(
             body.pattern.model_dump(exclude_none=True), body.logText
         )
+    except OverflowError as exc:
+        raise HTTPException(413, "日志调试结果过大，请缩短日志或减少提取内容") from exc
     except TimeoutError as exc:
         raise HTTPException(408, "日志调试超时，请缩短日志或简化规则") from exc
     except (OSError, RuntimeError, ValueError) as exc:

@@ -165,7 +165,7 @@ const closeUploadModal = async () => {
   authVersion++
   riskVersion++
   stopSharePolling()
-  // cancel 仅撤销等待中的设备授权，不登出已授权账号；状态读取未完成也要清理。
+  // 主动关窗时仍可撤销本面板的等待。离开页面时由宿主在挂载失效后收尾。
   await cancelShareAuth()
 }
 const handleUploadCancel = () => closeUploadModal()
@@ -285,7 +285,7 @@ const handleUpload = async () => {
 }
 onUnmounted(() => {
   alive = false
-  void closeUploadModal()
+  stopSharePolling()
 })
 </script>
 <template>
