@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -115,6 +116,7 @@ async def test_plan_retry_and_next_account_read_their_own_config(
     observed = []
     events = []
     replay_started = asyncio.Event()
+    pending_save = None
 
     async def replay():
         events.append("replay")
@@ -123,6 +125,8 @@ async def test_plan_retry_and_next_account_read_their_own_config(
             await asyncio.Event().wait()
 
     async def stop(*args, **kwargs):
+        nonlocal pending_save
+        pending_save = None
         events.append("stop")
 
     from app.core import Plugin
@@ -131,17 +135,35 @@ async def test_plan_retry_and_next_account_read_their_own_config(
     monkeypatch.setattr(Plugin.services, "get", services.get)
 
     async def launch(*args, **kwargs):
+        nonlocal pending_save
         observed.append(native.read_text())
-        native.write_text(f"{observed[-1]} edited")
         clock.now.return_value = datetime(2026, 11, 3, 4, 1)
         events.append("launch")
         lines = ["FAIL"] if len(observed) == 1 else ["running", "DONE"]
         if len(observed) == 2 and outcome != "success":
             lines = ["retry started", "FAIL"]
+        if lines[-1] == "DONE":
+            pending_save = f"{observed[-1]} edited"
+        else:
+            native.write_text(f"{observed[-1]} edited")
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")
         log.write_text("".join(f"{stamp} {line}\n" for line in lines))
 
+    # A successful script can save its final config only after the success log.
+    # Killing it discards the pending save; the worker's wait lets it finish.
+    async def advance(delay):
+        nonlocal pending_save
+        if pending_save is not None and delay:
+            native.write_text(pending_save)
+            pending_save = None
+        await sleep(min(delay, 0.01))
+
     monkeypatch.chdir(isolated_app_paths.work_path)
+    monkeypatch.setattr(
+        AutoProxy.ProcessManager,
+        "is_running",
+        AsyncMock(side_effect=lambda: pending_save is not None),
+    )
     monkeypatch.setattr(AutoProxy.ProcessManager, "open_process", launch)
     monkeypatch.setattr(AutoProxy.ProcessManager, "kill", stop)
     monkeypatch.setattr(AutoProxy.process, "kill_process", AsyncMock())
@@ -149,6 +171,9 @@ async def test_plan_retry_and_next_account_read_their_own_config(
     monkeypatch.setattr("auto_mas_general_adapter.manager.Notify", AsyncMock())
     sleep = asyncio.sleep
     monkeypatch.setattr(asyncio, "sleep", lambda delay: sleep(min(delay, 0.01)))
+    monkeypatch.setattr(
+        AutoProxy, "asyncio", SimpleNamespace(**{**vars(asyncio), "sleep": advance})
+    )
     monkeypatch.setattr(manager, "plugin_expander", Plugin.resolve_script_expander)
     start_day = datetime.now(UTC4).date()
     uid = await manager.start(
