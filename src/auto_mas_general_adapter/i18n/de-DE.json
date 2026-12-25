@@ -211,7 +211,7 @@
   "plugins.general_adapter.panel.edit.mfwHintDocLink": "Über MFW",
   "plugins.general_adapter.panel.edit.mfwHintGotIt": "Ich habe es",
   "plugins.general_adapter.panel.edit.mfwHintKeep": "Als allgemeines Skript beibehalten",
-  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "Dieser Ordner ist ein MaaFramework-Projekt. Mit MFW können Sie seine Aufgaben direkt auswählen.",
+  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "Dies ist ein MaaFramework-Projekt. Installiere und aktiviere für die Umwandlung die Plugins MFW und MFW-Projektaktualisierung.",
   "plugins.general_adapter.panel.edit.mfwHintTitle": "MaaFramework-Projekt entdeckt",
   "plugins.general_adapter.panel.edit.multiLineAggregation": "Mehrlinienaggregation",
   "plugins.general_adapter.panel.edit.multiLineAggregationGuide": "Multi-Line Aggregationsleitfaden",
@@ -362,5 +362,7 @@
   "plugins.general_adapter.panel.log.always": "Immer in den Bericht aufnehmen.",
   "plugins.general_adapter.panel.log.off": "Aus",
   "plugins.general_adapter.panel.log.rule": "Regel {n}",
-  "plugins.general_adapter.panel.log.debug": "Regel testen"
+  "plugins.general_adapter.panel.log.debug": "Regel testen",
+  "plugins.general_adapter.panel.shareSaveFailed": "Änderungen wurden nicht gespeichert. Prüfe das Formular und versuche es erneut.",
+  "plugins.general_adapter.panel.debugLimit": "Kürze das Protokoll auf höchstens 524.288 Zeichen und 5.000 Zeilen und versuche es erneut."
 }

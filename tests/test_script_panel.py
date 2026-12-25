@@ -5,11 +5,14 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from app.config import ConfigCollection, config_manager
 from app.core import Config, Plugin
+from app.utils import io as config_io
 from app.utils.remote_origin import remote_request
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
+from auto_mas_general_adapter import panel_api
 from auto_mas_general_adapter.panel_api import general_share_service, router
 
 
@@ -87,6 +90,12 @@ async def test_project_detection_and_conversion_only_use_saved_directory(
     monkeypatch.setattr(Plugin, "script_classes", lambda: {"MaaFW": object})
     services = {}
     monkeypatch.setattr(Plugin.services, "get", services.get)
+    assert not (await client.get("project")).json()["hint"]["canConvert"]
+    body = {"projectPath": str(tmp_path)}
+    missing = await client.post("project", json=body)
+    assert missing.status_code == 503 and "项目更新" in missing.json()["detail"]
+    load = AsyncMock(return_value={"ok": False, "message": "import failed"})
+    services["maafw.project.v1.reimport"] = load
     assert (await client.get("project")).json()["hint"]["canConvert"]
     detect = AsyncMock(return_value={"ok": True, "loadable": False})
     services["maafw.project.v1.detect_path"] = detect
@@ -98,21 +107,87 @@ async def test_project_detection_and_conversion_only_use_saved_directory(
     remove = AsyncMock()
     monkeypatch.setattr(Config, "add_script", add)
     monkeypatch.setattr(Config, "del_script", remove)
-    load = AsyncMock(return_value={"ok": False, "message": "import failed"})
-    services["maafw.project.v1.reimport"] = load
     assert (
         await client.post("project", json={"projectPath": "other"})
     ).status_code == 409
     add.assert_not_awaited()
-    body = {"projectPath": str(tmp_path)}
     assert (await client.post("project", json=body)).status_code == 400
     load.assert_awaited_once_with(
         {"script_id": str(target), "source_path": str(tmp_path)}
     )
     remove.assert_awaited_once_with(str(target))
-    load.return_value = {"ok": True}
-    assert (await client.post("project", json=body)).json() == {"scriptId": str(target)}
-    assert add.await_args.kwargs["payload"] == {
-        "info": {"name": script.info.name, "project_label": "demo"}
+    remove.side_effect = RuntimeError("cleanup failed")
+    failure = await client.post("project", json=body)
+    assert failure.status_code == 400 and failure.json()["detail"] == "import failed"
+
+
+@pytest.mark.parametrize(
+    ("source_name", "expected"), [("我的脚本", "我的脚本"), ("新通用托管", "demo")]
+)
+async def test_project_name_and_label_survive_maafw_reload(
+    panel, monkeypatch, tmp_path, source_name, expected
+):
+    from maafw_adapter.config import MaaFWConfig
+
+    from auto_mas_general_adapter.config import GeneralConfig
+
+    client, script = panel
+    path = tmp_path / "scripts.yaml"
+    scripts = Config.ScriptConfig
+    config_manager.register_root(scripts, path)
+    scripts.add_type(MaaFWConfig)
+    await scripts.commit()
+    script.info.root_path = tmp_path
+    script.info.name = source_name
+    await script.commit()
+    (tmp_path / "interface.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(
+        Plugin,
+        "script_classes",
+        lambda: {"MaaFW": MaaFWConfig, "General": GeneralConfig},
+    )
+    services = {
+        "maafw.project.v1.detect_path": AsyncMock(
+            return_value={"ok": True, "loadable": True, "name": "demo"}
+        ),
+        "maafw.project.v1.reimport": AsyncMock(return_value={"ok": True}),
     }
-    remove.assert_awaited_once()
+    monkeypatch.setattr(Plugin.services, "get", services.get)
+    result = await client.post("project", json={"projectPath": str(tmp_path)})
+    assert result.status_code == 200
+    uid = result.json()["scriptId"]
+    await config_manager.flush()
+    stored = config_io.read_dict_file(path)["data"][uid]["Info"]
+    assert (stored["Name"], stored["ProjectLabel"]) == (expected, "demo")
+    config_manager.unregister_root(scripts)
+    fresh = ConfigCollection.build([GeneralConfig, MaaFWConfig], file=path)
+    await fresh.activate()
+    assert (fresh[uid].Info.Name, fresh[uid].Info.ProjectLabel) == (expected, "demo")
+
+
+async def test_debug_bounds_and_timeout(panel, monkeypatch):
+    client, _ = panel
+    worker = AsyncMock(side_effect=TimeoutError)
+    monkeypatch.setattr(panel_api, "debug_pattern_isolated", worker)
+    pattern = {"type": "split", "match": "ok"}
+    for text in ("a" * (512 * 1024 + 1), "ok\n" * 5000 + "ok"):
+        response = await client.post(
+            "debug-pattern", json={"pattern": pattern, "logText": text}
+        )
+        assert response.status_code == 422
+    worker.assert_not_awaited()
+    response = await client.post(
+        "debug-pattern", json={"pattern": pattern, "logText": "ok"}
+    )
+    assert response.status_code == 408
+    worker.assert_awaited_once()
+
+
+async def test_help_only_serves_known_topics_to_active_panel(panel):
+    client, _ = panel
+    assert (await client.get("help/manifest")).status_code == 422
+    assert (
+        await client.get("help/split", headers={"x-plugin-ui-activation": "old"})
+    ).status_code == 409
+    doc = (await client.get("help/split")).json()
+    assert doc["toc"] and "<h2" in doc["html"]

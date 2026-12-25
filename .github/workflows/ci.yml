@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   push:
-    branches: [main, master, dev]
+    branches: [trunk, main, master, dev]
   workflow_dispatch:
 
 permissions:

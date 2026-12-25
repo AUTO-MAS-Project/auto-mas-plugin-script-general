@@ -67,4 +67,4 @@
 
 在 `frontend` 运行 `npm ci`、`npm run typecheck`、`npm run build` 和 `npm test`，再从仓库根目录运行 `uv build`。三个面板随 wheel 分发。联调可把仓库放在配套宿主的 `plugins/general_adapter`，或安装构建出的 wheel，二者选择一种。
 
-后端测试使用匹配的宿主开发环境和独立临时数据。设置 `AUTO_MAS_HOST_SOURCE` 为宿主源码路径，再在本仓运行 `python -m pytest tests`。设置 `AUTO_MAS_ADAPTER_SITE` 可改用已解包的 wheel。发布前需确认 SDK 标签指向包含本次契约的宿主。
+后端测试使用匹配的宿主开发环境和独立临时数据。转换测试使用真实 MFW 配置模型，在隔离测试环境中执行 `uv pip install --no-deps -r tests/requirements-mfw.txt` 安装测试依赖。设置 `AUTO_MAS_HOST_SOURCE` 为宿主源码路径，再在本仓运行 `python -m pytest tests`。设置 `AUTO_MAS_ADAPTER_SITE` 可改用已解包的 wheel。发布前需确认 SDK 标签指向包含本次契约的宿主。

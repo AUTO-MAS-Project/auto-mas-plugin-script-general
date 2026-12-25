@@ -211,7 +211,7 @@
   "plugins.general_adapter.panel.edit.mfwHintDocLink": "About MFW",
   "plugins.general_adapter.panel.edit.mfwHintGotIt": "Got it",
   "plugins.general_adapter.panel.edit.mfwHintKeep": "Keep as general script",
-  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "This folder is a MaaFramework project. Running it with MFW lets you pick its tasks directly.",
+  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "This is a MaaFramework project. To convert it, install and enable both the MFW and MFW Project Update plugins.",
   "plugins.general_adapter.panel.edit.mfwHintTitle": "MaaFramework project detected",
   "plugins.general_adapter.panel.edit.multiLineAggregation": "Multi-line aggregation",
   "plugins.general_adapter.panel.edit.multiLineAggregationGuide": "Multi-line aggregation guide",
@@ -362,5 +362,7 @@
   "plugins.general_adapter.panel.log.always": "Always include in the report.",
   "plugins.general_adapter.panel.log.off": "Off",
   "plugins.general_adapter.panel.log.rule": "Rule {n}",
-  "plugins.general_adapter.panel.log.debug": "Debug rule"
+  "plugins.general_adapter.panel.log.debug": "Debug rule",
+  "plugins.general_adapter.panel.shareSaveFailed": "Changes were not saved. Check the form and try again.",
+  "plugins.general_adapter.panel.debugLimit": "Shorten the log to at most 524,288 characters and 5,000 lines, then try again."
 }

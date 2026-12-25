@@ -211,7 +211,7 @@
   "plugins.general_adapter.panel.edit.mfwHintDocLink": "MFW の説明を見る",
   "plugins.general_adapter.panel.edit.mfwHintGotIt": "了解",
   "plugins.general_adapter.panel.edit.mfwHintKeep": "汎用スクリプトのまま使う",
-  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "このフォルダーは MaaFramework プロジェクトです。MFW で実行するとタスクを直接選べます。",
+  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "MaaFramework プロジェクトです。変換するには MFW と MFW プロジェクト更新の両方のプラグインをインストールして有効にしてください。",
   "plugins.general_adapter.panel.edit.mfwHintTitle": "MaaFramework プロジェクトを検出しました",
   "plugins.general_adapter.panel.edit.multiLineAggregation": "複数行集約",
   "plugins.general_adapter.panel.edit.multiLineAggregationGuide": "複数行集約のガイド",
@@ -362,5 +362,7 @@
   "plugins.general_adapter.panel.log.always": "常にレポートに含めます。",
   "plugins.general_adapter.panel.log.off": "無効",
   "plugins.general_adapter.panel.log.rule": "ルール {n}",
-  "plugins.general_adapter.panel.log.debug": "ルールのデバッグ"
+  "plugins.general_adapter.panel.log.debug": "ルールのデバッグ",
+  "plugins.general_adapter.panel.shareSaveFailed": "設定を保存できませんでした。入力内容を確認して再試行してください。",
+  "plugins.general_adapter.panel.debugLimit": "ログを524,288文字、5,000行以内に短くしてから、もう一度お試しください。"
 }

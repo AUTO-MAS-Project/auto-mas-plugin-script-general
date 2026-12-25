@@ -46,6 +46,11 @@ export function useLogPatternDebug() {
 
   const runDebug = async () => {
     if (!currentPattern.value) return
+    if (input.value.length > 512 * 1024 || input.value.split('\n', 5001).length > 5000) {
+      compileError.value = panel.t('panel.debugLimit')
+      results.value = []
+      return
+    }
     const pattern = currentPattern.value
 
     running.value = true

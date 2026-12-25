@@ -217,3 +217,16 @@ test('preview waits for root and log saves and discards stale lines on a path ed
     scope.stop()
   }
 })
+
+test('the script panel loads pre-rendered help separately with working anchors', () => {
+  const script = readFileSync(new URL('script.js', root), 'utf8')
+  for (const topic of ['split', 'regex', 'expression', 'multiline']) {
+    const { html, toc } = JSON.parse(readFileSync(new URL('help-' + topic + '.json', root), 'utf8'))
+    assert.ok(toc.length > 0)
+    assert.equal(new Set(toc.map(item => item.id)).size, toc.length)
+    for (const { id, level } of toc) {
+      assert.ok(html.includes('<h' + level + ' id="' + id + '">'))
+    }
+    assert.ok(!script.includes(html.slice(0, 100)))
+  }
+})

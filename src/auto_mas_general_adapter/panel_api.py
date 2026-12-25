@@ -7,9 +7,10 @@ from uuid import UUID
 from auto_mas_core import Config
 from auto_mas_core.host.services import ConfigCenterError
 from auto_mas_core.host.utils import is_remote_request
-from auto_mas_core.utils import debug_pattern, get_logger
+from auto_mas_core.utils import debug_pattern_isolated, get_logger
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .config import GeneralConfig, GeneralUserConfig, UniversalPlanConfig
 from .sharing import general_share_service
@@ -122,6 +123,8 @@ async def upload_template(
 class PushLogPattern(BaseModel):
     """推送日志采集模式配置（split/regex/multiline 三种模式按 type 区分，各模式使用对应字段）"""
 
+    model_config = ConfigDict(str_max_length=4096)
+
     type: Literal["split", "regex", "multiline"] = Field(..., description="匹配类型")
     name: Optional[str] = Field(
         default=None, description="规则标题（供分享站展示/说明）"
@@ -151,7 +154,27 @@ class PushLogPattern(BaseModel):
 
 class PatternDebugIn(BaseModel):
     pattern: PushLogPattern
-    logText: str = ""
+    logText: str = Field(default="", max_length=512 * 1024)
+
+    @field_validator("logText")
+    @classmethod
+    def limit_lines(cls, value: str) -> str:
+        if value.count("\n") >= 5000:
+            raise ValueError("调试日志不能超过 5000 行")
+        return value
+
+
+@router.get("/script/{script_id}/help/{topic}")
+async def log_pattern_help(
+    request: Request,
+    script_id: UUID,
+    topic: Literal["split", "regex", "expression", "multiline"],
+) -> FileResponse:
+    _script(request, script_id)
+    return FileResponse(
+        Path(__file__).parent / "ui" / f"help-{topic}.json",
+        media_type="application/json",
+    )
 
 
 @router.post("/script/{script_id}/debug-pattern")
@@ -159,9 +182,14 @@ async def debug_log_pattern(
     request: Request, script_id: UUID, body: PatternDebugIn
 ) -> dict:
     _script(request, script_id)
-    error, multiline, rows = debug_pattern(
-        body.pattern.model_dump(exclude_none=True), body.logText
-    )
+    try:
+        error, multiline, rows = await debug_pattern_isolated(
+            body.pattern.model_dump(exclude_none=True), body.logText
+        )
+    except TimeoutError as exc:
+        raise HTTPException(408, "日志调试超时，请缩短日志或简化规则") from exc
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(500, "日志调试进程执行失败") from exc
     return {"configError": error, "isMultiline": multiline, "results": rows}
 
 
@@ -181,7 +209,12 @@ async def _project_hint(script: GeneralConfig) -> dict | None:
         )
     ):
         return None
-    hint = {"projectPath": str(root), "canConvert": "MaaFW" in Config.script_classes}
+    # 探测由专项提供，真正的导入入口属于独立的项目更新插件。
+    hint = {
+        "projectPath": str(root),
+        "canConvert": "MaaFW" in Config.script_classes
+        and Plugin.services.get("maafw.project.v1.reimport") is not None,
+    }
     if not hint["canConvert"]:
         return hint
     detect = Plugin.services.get("maafw.project.v1.detect_path")
@@ -218,25 +251,27 @@ async def convert_project(
     hint = await _project_hint(script)
     if (
         not hint
-        or not hint["canConvert"]
         or hint["projectPath"] != body.projectPath
         or str(script.info.root_path) != body.projectPath
         or script.is_locked
     ):
         raise HTTPException(409, "项目已变更或暂时无法导入")
-    reimport = Plugin.services.get("maafw.project.v1.reimport")
-    if reimport is None:
+    if "MaaFW" not in Config.script_classes:
         raise HTTPException(503, "请安装并启用 MFW 插件")
+    reimport = Plugin.services.get("maafw.project.v1.reimport")
+    if not hint["canConvert"] or reimport is None:
+        raise HTTPException(503, "请安装并启用 MFW 项目更新插件")
     project = hint.get("name")
     name = script.info.name
     if not name or name in {"新通用托管", "新建通用脚本"}:
         name = project
+    # MaaFW.info 只是只读投影，持久化字段属于 Info。
     info = {
         key: value
-        for key, value in (("name", name), ("project_label", project))
+        for key, value in (("Name", name), ("ProjectLabel", project))
         if value
     }
-    uid, _ = await Config.add_script("MaaFW", payload={"info": info})
+    uid, _ = await Config.add_script("MaaFW", payload={"Info": info})
     imported = False
     try:
         result = await reimport(
@@ -253,5 +288,10 @@ async def convert_project(
     finally:
         # 新建的空托管只属于本次转换，失败或中断时清理，不触碰原通用托管。
         if not imported:
-            await Config.del_script(str(uid))
+            try:
+                await Config.del_script(str(uid))
+            except Exception as exc:
+                logger.opt(exception=True).warning(
+                    f"清理未导入成功的 MFW 托管 {uid} 失败（{type(exc).__name__}）"
+                )
     return {"scriptId": str(uid)}

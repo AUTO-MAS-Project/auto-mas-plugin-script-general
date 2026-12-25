@@ -211,7 +211,7 @@
   "plugins.general_adapter.panel.edit.mfwHintDocLink": "Om MFW",
   "plugins.general_adapter.panel.edit.mfwHintGotIt": "Fick det",
   "plugins.general_adapter.panel.edit.mfwHintKeep": "Hålla som allmänna skript",
-  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "Den här mappen är ett MaaFramework-projekt. Kör det med MFW låter dig välja sina uppgifter direkt.",
+  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "Det här är ett MaaFramework-projekt. Installera och aktivera både MFW och MFW-projektuppdatering för att konvertera det.",
   "plugins.general_adapter.panel.edit.mfwHintTitle": "MaaFramework-projektet upptäckt",
   "plugins.general_adapter.panel.edit.multiLineAggregation": "Sammanfogning av flera rader",
   "plugins.general_adapter.panel.edit.multiLineAggregationGuide": "Multi-line aggregationsguide",
@@ -362,5 +362,7 @@
   "plugins.general_adapter.panel.log.always": "Ta alltid med i rapporten.",
   "plugins.general_adapter.panel.log.off": "Av",
   "plugins.general_adapter.panel.log.rule": "Regel {n}",
-  "plugins.general_adapter.panel.log.debug": "Felsök regel"
+  "plugins.general_adapter.panel.log.debug": "Felsök regel",
+  "plugins.general_adapter.panel.shareSaveFailed": "Ändringarna sparades inte. Kontrollera formuläret och försök igen.",
+  "plugins.general_adapter.panel.debugLimit": "Korta ned loggen till högst 524 288 tecken och 5 000 rader och försök igen."
 }

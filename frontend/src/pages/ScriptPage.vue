@@ -27,7 +27,9 @@ const { formData, generalConfig, rules, handleChange, selectRootPath, mfwHint } 
     :disabled="panel.locked.value || panel.busy.value"
   >
     <SectionCard variant="plain" :title="t('plugins.general_adapter.panel.edit.basicInfo')">
-      <template #actions><ScriptTemplateBlock :panel="panel" /></template>
+      <template #actions
+        ><ScriptTemplateBlock v-if="panel.shareAuthorization" :panel="panel"
+      /></template>
       <a-row :gutter="24">
         <a-col :xs="24" :md="12">
           <a-form-item name="name" :label="t('plugins.general_adapter.panel.edit.scriptName')">

@@ -211,7 +211,7 @@
   "plugins.general_adapter.panel.edit.mfwHintDocLink": "查看 MFW 说明",
   "plugins.general_adapter.panel.edit.mfwHintGotIt": "知道了",
   "plugins.general_adapter.panel.edit.mfwHintKeep": "仍用通用脚本",
-  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "这个目录是 MaaFramework 项目，用 MFW 运行可以直接选任务。",
+  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "这是 MaaFramework 项目。转为 MFW 托管前，请安装并启用 MFW 和 MFW 项目更新插件。",
   "plugins.general_adapter.panel.edit.mfwHintTitle": "检测到 MaaFramework 项目",
   "plugins.general_adapter.panel.edit.multiLineAggregation": "多行聚合",
   "plugins.general_adapter.panel.edit.multiLineAggregationGuide": "多行聚合指南",
@@ -362,5 +362,7 @@
   "plugins.general_adapter.panel.log.always": "始终纳入推送报告",
   "plugins.general_adapter.panel.log.off": "停用",
   "plugins.general_adapter.panel.log.rule": "规则{n}",
-  "plugins.general_adapter.panel.log.debug": "规则调试"
+  "plugins.general_adapter.panel.log.debug": "规则调试",
+  "plugins.general_adapter.panel.shareSaveFailed": "配置未保存，请检查表单并重试。",
+  "plugins.general_adapter.panel.debugLimit": "调试日志最多 524288 个字符、5000 行，请缩短后重试。"
 }

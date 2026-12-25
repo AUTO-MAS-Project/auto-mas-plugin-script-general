@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { message, type FormInstance } from 'ant-design-vue'
 import { CloudUploadOutlined } from '@ant-design/icons-vue'
 import { AppModal } from '@auto-mas/ui'
-import { useShareAuthorization, type ShareAuthState } from '@auto-mas/host'
+import type { ShareAuthState } from '@auto-mas/host'
 import { scriptRequest } from './scriptRequest'
 interface ShareRiskItem {
   field: string
@@ -23,12 +23,18 @@ const {
   pollShareAuth,
   cancelShareAuth,
   idle: IDLE_SHARE_AUTH,
-} = useShareAuthorization()
+} = props.panel.shareAuthorization!
+
+async function saveBeforeShare() {
+  if (!props.panel.checkpoint || (await props.panel.checkpoint())) return true
+  shareError.value = t('plugins.general_adapter.panel.shareSaveFailed')
+  return false
+}
 
 async function templateRequest<T>(action: string, body: object): Promise<T | null> {
   shareError.value = null
   try {
-    if (props.panel.checkpoint && !(await props.panel.checkpoint())) return null
+    if (!(await saveBeforeShare())) return null
     return await scriptRequest<T>(props.panel, 'POST', 'template/' + action, body)
   } catch (error) {
     shareError.value =
@@ -121,7 +127,10 @@ const refreshShareRisks = async (name: string, dialog: number): Promise<boolean>
 }
 const showUploadModal = async () => {
   if (!scriptId || props.panel.locked.value || props.panel.busy.value) return
-  if (props.panel.checkpoint && !(await props.panel.checkpoint())) return
+  if (!(await saveBeforeShare())) {
+    message.error(shareError.value)
+    return
+  }
   dialogOpen = true
   const dialog = ++dialogVersion
   const authorization = ++authVersion
@@ -137,7 +146,13 @@ const showUploadModal = async () => {
     if (!currentDialog(dialog) || authorization !== authVersion) return
     if (status) shareAuth.value = status
     if (status?.status === 'pending') startSharePolling(status.interval, dialog, authorization)
-    await refreshShareRisks(uploadForm.config_name, dialog)
+    if (
+      !(await refreshShareRisks(uploadForm.config_name, dialog)) &&
+      currentDialog(dialog) &&
+      shareError.value
+    ) {
+      message.error(shareError.value)
+    }
   } finally {
     if (dialog === dialogVersion) dialogLoading.value = false
   }

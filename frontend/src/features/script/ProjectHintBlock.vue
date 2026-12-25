@@ -114,8 +114,17 @@ const body = computed(() => {
   const project = current.version ? `${current.name} ${current.version}` : current.name
   return t('plugins.general_adapter.panel.edit.mfwHintConvertBodyNamed', { project })
 })
-const docUrl = 'https://doc.auto-mas.top/docs/script-guide/maafw.html'
-const openDoc = () => props.panel.openExternal(docUrl)
+// 文档站只有中、英两版，其余界面语言沿用宿主的中文回退。
+const docUrl = computed(
+  () =>
+    new URL(
+      props.panel.locale.value === 'en-US'
+        ? '/en/docs/script-guide/maafw.html'
+        : '/docs/script-guide/maafw.html',
+      'https://doc.auto-mas.top'
+    ).href
+)
+const openDoc = () => props.panel.openExternal(docUrl.value)
 </script>
 
 <style scoped>

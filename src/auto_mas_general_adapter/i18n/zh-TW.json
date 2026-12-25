@@ -211,7 +211,7 @@
   "plugins.general_adapter.panel.edit.mfwHintDocLink": "檢視 MFW 說明",
   "plugins.general_adapter.panel.edit.mfwHintGotIt": "知道了",
   "plugins.general_adapter.panel.edit.mfwHintKeep": "仍用通用指令碼",
-  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "這個目錄是 MaaFramework 專案，用 MFW 執行可以直接選任務。",
+  "plugins.general_adapter.panel.edit.mfwHintNoMfwBody": "這是 MaaFramework 專案。轉為 MFW 託管前，請安裝並啟用 MFW 和 MFW 專案更新外掛。",
   "plugins.general_adapter.panel.edit.mfwHintTitle": "檢測到 MaaFramework 專案",
   "plugins.general_adapter.panel.edit.multiLineAggregation": "多行聚合",
   "plugins.general_adapter.panel.edit.multiLineAggregationGuide": "多行聚合指南",
@@ -362,5 +362,7 @@
   "plugins.general_adapter.panel.log.always": "一律加入推播報告",
   "plugins.general_adapter.panel.log.off": "停用",
   "plugins.general_adapter.panel.log.rule": "規則{n}",
-  "plugins.general_adapter.panel.log.debug": "規則偵錯"
+  "plugins.general_adapter.panel.log.debug": "規則偵錯",
+  "plugins.general_adapter.panel.shareSaveFailed": "設定尚未儲存，請檢查表單並重試。",
+  "plugins.general_adapter.panel.debugLimit": "偵錯日誌最多 524288 個字元、5000 行，請縮短後重試。"
 }

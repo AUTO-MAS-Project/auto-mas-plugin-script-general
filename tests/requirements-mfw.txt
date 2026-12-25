@@ -1,0 +1,4 @@
+# 与宿主测试环境配合使用，禁止用伴生插件依赖覆盖待验收的 SDK。
+auto-mas-maafw-adapter==0.4.1
+auto-mas-maafw-interface==0.5.0
+auto-mas-maafw-project-update==0.5.1
