@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "pages": {
+    "script": {
+      "web": {
+        "entry": "script.js",
+        "panelApi": 2,
+        "styles": ["script.css"]
+      }
+    },
+    "user": {
+      "web": {
+        "entry": "user.js",
+        "panelApi": 2,
+        "styles": ["user.css"]
+      }
+    },
+    "plan": {
+      "web": {
+        "entry": "plan.js",
+        "panelApi": 2,
+        "styles": ["plan.css"]
+      }
+    }
+  },
+  "bindings": [
+    { "surface": "script", "scriptType": "General", "page": "script" },
+    { "surface": "user", "scriptType": "General", "page": "user" },
+    { "surface": "plan", "planType": "UniversalPlanConfig", "page": "plan" }
+  ]
+}

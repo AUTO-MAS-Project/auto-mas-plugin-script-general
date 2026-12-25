@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+frontend/node_modules
+frontend/dist/
+
+debug/
+
+config/
+!src/auto_mas_general_adapter/config/
+/data/
