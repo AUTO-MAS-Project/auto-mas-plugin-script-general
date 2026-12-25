@@ -561,9 +561,15 @@ class AutoProxyTask(AutoProxyWorker):
                     "检测到通用脚本进程完成代理任务\n正在等待相关程序结束"
                 )
 
+                # 成功标记可能早于脚本自己的退出游戏、保存配置等收尾动作。
+                if self._log_result_key == "success":
+                    completion_deadline = time.monotonic() + 10
+                    while await self.general_process_manager.is_running():
+                        remaining = completion_deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        await asyncio.sleep(min(1, remaining))
                 await self.kill_managed_process()
-
-                await asyncio.sleep(10)
 
                 # 回写 MAS 配置副本
                 if self.script_config.script.update_config_mode in (
