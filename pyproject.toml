@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "auto-mas-general-adapter"
+version = "1.0.0b1"
+description = "General script adapter for AUTO-MAS"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "AUTO-MAS Team" }]
+keywords = ["auto-mas-plugin", "auto-mas-id:general_adapter"]
+dependencies = [
+    "auto-mas-core==5.10.0b2.dev6",
+]
+
+[project.urls]
+Changelog = "https://github.com/AUTO-MAS-Project/auto-mas-plugin-script-general/blob/dev/CHANGELOG.md"
+Documentation = "https://doc.auto-mas.top/developer/"
+Homepage = "https://auto-mas.top"
+Issues = "https://github.com/AUTO-MAS-Project/auto-mas-plugin-script-general/issues"
+Repository = "https://github.com/AUTO-MAS-Project/auto-mas-plugin-script-general"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+auto_mas_general_adapter = ["py.typed", "api.pyi", "services.json", "auto_mas_icon.png", "ui/*", "ui/**/*", "i18n/*.json"]
+
+[tool.auto-mas]
+bundled = true
+default-enabled = true
+
+[tool.pytest.ini_options]
+addopts = ["--import-mode=importlib"]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["api.pyi"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = ["F403", "F405"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["auto_mas_general_adapter"]
+known-third-party = ["app", "auto_mas_core"]
