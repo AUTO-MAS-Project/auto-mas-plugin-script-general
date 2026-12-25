@@ -140,6 +140,8 @@ async def test_project_name_and_label_survive_maafw_reload(
     script.info.root_path = tmp_path
     script.info.name = source_name
     await script.commit()
+    await config_manager.flush()
+    original = config_io.read_dict_file(path)["data"][str(script.uid)]
     (tmp_path / "interface.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(
         Plugin,
@@ -157,7 +159,9 @@ async def test_project_name_and_label_survive_maafw_reload(
     assert result.status_code == 200
     uid = result.json()["scriptId"]
     await config_manager.flush()
-    stored = config_io.read_dict_file(path)["data"][uid]["Info"]
+    data = config_io.read_dict_file(path)["data"]
+    assert data[str(script.uid)] == original
+    stored = data[uid]["Info"]
     assert (stored["Name"], stored["ProjectLabel"]) == (expected, "demo")
     config_manager.unregister_root(scripts)
     fresh = ConfigCollection.build([GeneralConfig, MaaFWConfig], file=path)
