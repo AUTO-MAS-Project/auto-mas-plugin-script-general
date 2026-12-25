@@ -128,3 +128,16 @@ async def test_editor_only_lists_current_owner_and_checks_activation(
             "locked": False,
             "configuredDays": [],
         }
+
+
+async def test_copy_legacy_account_resets_plan_before_activation(scheduler):
+    from uuid import uuid4
+
+    from auto_mas_general_adapter.config import GeneralUserConfig
+
+    original = {"Info": {"Name": "legacy", "PlanMode": str(uuid4())}}
+    copy = GeneralUserConfig.build(payload=original)
+    await copy.activate(regenerate_uuids=True)
+    assert copy.info.plan_id == "-"
+    assert copy.info.mode == "independent"
+    assert copy.info.name == "legacy"

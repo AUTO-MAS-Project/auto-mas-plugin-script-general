@@ -3,11 +3,12 @@ import { useI18n } from 'vue-i18n'
 import { BugOutlined, FileTextOutlined } from '@ant-design/icons-vue'
 import { computed, reactive, watch } from 'vue'
 import { AppModal } from '@auto-mas/ui'
-import { isRemoteWeb } from '@auto-mas/host'
+import { useScriptPanel } from '../logPreview'
 import { useLogPatternDebug } from '../composables/useLogPatternDebug'
 import type { PushLogPattern } from '../composables/usePushLogPatterns'
 
 const { t } = useI18n()
+const { remote: isRemoteWeb } = useScriptPanel()
 
 const props = defineProps<{
   open: boolean
@@ -37,16 +38,16 @@ watch(
 )
 
 const title = computed(() => {
-  if (!props.pattern) return '规则调试'
-  const name = props.pattern.name?.trim()
-  return name ? `规则调试 - ${name}` : '规则调试'
+  const label = t('plugins.general_adapter.panel.log.debug')
+  const name = props.pattern?.name?.trim()
+  return name ? `${label} - ${name}` : label
 })
 
 const configPreview = computed(() => {
   const item = props.pattern
   if (!item) return ''
   if (item.type === 'split') {
-    return `[split] match="${item.match || ''}" head="${item.head || ''}"(含${item.headInclude ? '是' : '否'}) tail="${item.tail || ''}"(含${item.tailInclude ? '是' : '否'})`
+    return `[split] match="${item.match || ''}" head="${item.head || ''}" headInclude=${!!item.headInclude} tail="${item.tail || ''}" tailInclude=${!!item.tailInclude}`
   }
   if (item.type === 'regex') {
     return `[regex] match="${item.match || ''}" extract="${item.extract || ''}"`
@@ -75,7 +76,9 @@ const configPreview = computed(() => {
         </div>
 
         <div class="debug-toolbar">
-          <span class="debug-section-label">{{ t('core.edit.logDebug') }}</span>
+          <span class="debug-section-label">{{
+            t('plugins.general_adapter.panel.edit.logDebug')
+          }}</span>
           <div class="debug-toolbar-actions">
             <a-input-number
               v-model:value="debug.logLines"
@@ -84,7 +87,9 @@ const configPreview = computed(() => {
               :step="100"
               style="width: 80px"
             />
-            <span class="debug-toolbar-hint">{{ t('core.edit.lines') }}</span>
+            <span class="debug-toolbar-hint">{{
+              t('plugins.general_adapter.panel.edit.lines')
+            }}</span>
             <a-typography-text v-if="isRemoteWeb" type="secondary">
               {{ t('bootstrap.comp.remoteDesktopOnly') }}
             </a-typography-text>
@@ -96,7 +101,7 @@ const configPreview = computed(() => {
               :disabled="!logPath || logPath === '.'"
               @click="debug.loadLog"
             >
-              {{ t('core.edit.loadLog') }}
+              {{ t('plugins.general_adapter.panel.edit.loadLog') }}
             </a-button>
           </div>
         </div>
@@ -104,7 +109,7 @@ const configPreview = computed(() => {
         <a-textarea
           v-model:value="debug.input"
           :rows="14"
-          :placeholder="t('core.edit.pasteLogLinesTest')"
+          :placeholder="t('plugins.general_adapter.panel.edit.pasteLogLinesTest')"
           class="debug-textarea"
         />
 
@@ -118,9 +123,11 @@ const configPreview = computed(() => {
             <template #icon>
               <BugOutlined />
             </template>
-            {{ t('core.edit.debug') }}
+            {{ t('plugins.general_adapter.panel.edit.debug') }}
           </a-button>
-          <a-button @click="debug.clear">{{ t('core.edit.clear') }}</a-button>
+          <a-button @click="debug.clear">{{
+            t('plugins.general_adapter.panel.edit.clear')
+          }}</a-button>
         </div>
       </div>
 
@@ -128,10 +135,15 @@ const configPreview = computed(() => {
       <div class="debug-result-pane">
         <div class="debug-result-header">
           <span class="debug-section-label">
-            {{ t('core.edit.debugResultCount', { n: debug.hitCount, m: debug.results.length }) }}
+            {{
+              t('plugins.general_adapter.panel.edit.debugResultCount', {
+                n: debug.hitCount,
+                m: debug.results.length,
+              })
+            }}
           </span>
           <a-checkbox v-model:checked="debug.onlyHit" size="small">{{
-            t('core.edit.matchesOnly')
+            t('plugins.general_adapter.panel.edit.matchesOnly')
           }}</a-checkbox>
         </div>
 
@@ -155,15 +167,15 @@ const configPreview = computed(() => {
               <span class="debug-result-line-num">{{ item.idx + 1 }}</span>
               <span v-if="!debug.isMultiline" class="debug-result-line-text">{{ item.line }}</span>
               <span v-else class="debug-result-line-text">
-                {{ t('core.edit.debugWindow', { n: item.idx + 1 }) }}
+                {{ t('plugins.general_adapter.panel.edit.debugWindow', { n: item.idx + 1 }) }}
               </span>
             </div>
             <div class="debug-result-out">
               <a-tag v-if="item.hit" color="green" class="debug-result-tag">{{
-                t('core.edit.match')
+                t('plugins.general_adapter.panel.edit.match')
               }}</a-tag>
               <a-tag v-else color="default" class="debug-result-tag">{{
-                t('core.edit.noMatch')
+                t('plugins.general_adapter.panel.edit.noMatch')
               }}</a-tag>
               <span v-if="item.hit" class="debug-result-extracted">{{ item.extracted }}</span>
               <span v-else-if="item.error" class="debug-result-error">{{ item.error }}</span>
@@ -172,14 +184,14 @@ const configPreview = computed(() => {
           <NoData
             v-if="debug.filteredResults.length === 0"
             class="debug-results-empty"
-            :description="t('core.edit.noMatchingLines')"
+            :description="t('plugins.general_adapter.panel.edit.noMatchingLines')"
           />
         </div>
 
         <NoData
           v-else
           class="debug-results-empty"
-          :description="t('core.edit.clickDebugSeeMatches')"
+          :description="t('plugins.general_adapter.panel.edit.clickDebugSeeMatches')"
         />
       </div>
     </div>

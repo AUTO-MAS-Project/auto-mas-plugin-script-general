@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from auto_mas_core.host.utils import strptime
+from auto_mas_core.utils import strptime
 
 _PREFIX_SENTINEL = "******"
 

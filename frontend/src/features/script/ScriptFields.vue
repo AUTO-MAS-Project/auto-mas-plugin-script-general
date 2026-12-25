@@ -22,19 +22,22 @@ const {
 
 <template>
   <!-- 基础配置 -->
-  <SectionCard variant="plain" :title="t('core.edit.scriptConfiguration')">
+  <SectionCard variant="plain" :title="t('plugins.general_adapter.panel.edit.scriptConfiguration')">
     <a-row :gutter="24">
       <a-col :xs="24" :md="12">
         <a-form-item name="scriptPath" :rules="rules.scriptPath">
           <template #label>
-            <FieldLabelWithHint :text="t('core.edit.mainProgramPath')" variant="form" />
+            <FieldLabelWithHint
+              :text="t('plugins.general_adapter.panel.edit.mainProgramPath')"
+              variant="form"
+            />
           </template>
           <PathPickerField
             v-model="formData.scriptPath"
             size="middle"
             mode="file"
-            :placeholder="t('core.edit.pickScriptSMain')"
-            :pick-label="t('core.edit.pickFile')"
+            :placeholder="t('plugins.general_adapter.panel.edit.pickScriptSMain')"
+            :pick-label="t('plugins.general_adapter.panel.edit.pickFile')"
             @pick="selectScriptPath"
           />
         </a-form-item>
@@ -43,14 +46,14 @@ const {
         <a-form-item>
           <template #label>
             <FieldLabelWithHint
-              :text="t('core.edit.launchArguments')"
-              :hint="t('core.edit.extraArgumentsUsedWhen')"
+              :text="t('plugins.general_adapter.panel.edit.launchArguments')"
+              :hint="t('plugins.general_adapter.panel.edit.extraArgumentsUsedWhen')"
               variant="form"
             />
           </template>
           <a-input
             v-model:value="generalConfig.script.arguments"
-            :placeholder="t('core.edit.enterScriptLaunchArguments')"
+            :placeholder="t('plugins.general_adapter.panel.edit.enterScriptLaunchArguments')"
             class="modern-input"
             @blur="handleChange('script', 'arguments', generalConfig.script.arguments)"
           />
@@ -64,12 +67,12 @@ const {
             <a-tooltip
               :title="
                 generalConfig.script.config_path_mode === 'Folder'
-                  ? t('core.edit.pathFolderHoldingScript')
-                  : t('core.edit.pathScriptConfigurationFile')
+                  ? t('plugins.general_adapter.panel.edit.pathFolderHoldingScript')
+                  : t('plugins.general_adapter.panel.edit.pathScriptConfigurationFile')
               "
             >
               <span class="form-label">
-                {{ t('core.edit.configurationFilePath') }}
+                {{ t('plugins.general_adapter.panel.edit.configurationFilePath') }}
                 <QuestionCircleOutlined class="help-icon" />
               </span>
             </a-tooltip>
@@ -80,13 +83,13 @@ const {
             :mode="generalConfig.script.config_path_mode === 'Folder' ? 'folder' : 'file'"
             :placeholder="
               generalConfig.script.config_path_mode === 'Folder'
-                ? t('core.edit.pickConfigurationFolder')
-                : t('core.edit.pickConfigurationFile')
+                ? t('plugins.general_adapter.panel.edit.pickConfigurationFolder')
+                : t('plugins.general_adapter.panel.edit.pickConfigurationFile')
             "
             :pick-label="
               generalConfig.script.config_path_mode === 'Folder'
-                ? t('core.edit.pickFolder')
-                : t('core.edit.pickFile')
+                ? t('plugins.general_adapter.panel.edit.pickFolder')
+                : t('plugins.general_adapter.panel.edit.pickFile')
             "
             @pick="selectConfigPath"
           />
@@ -95,7 +98,10 @@ const {
       <a-col :xs="24" :md="12">
         <a-form-item>
           <template #label>
-            <FieldLabelWithHint :text="t('core.edit.configurationFileType')" variant="form" />
+            <FieldLabelWithHint
+              :text="t('plugins.general_adapter.panel.edit.configurationFileType')"
+              variant="form"
+            />
           </template>
           <a-select
             :list-height="DEFAULT_DROPDOWN_LIST_HEIGHT"
@@ -103,8 +109,12 @@ const {
             v-model:value="generalConfig.script.config_path_mode"
             @change="handleChange('script', 'config_path_mode', $event)"
           >
-            <a-select-option value="File">{{ t('core.edit.singleFile') }}</a-select-option>
-            <a-select-option value="Folder">{{ t('core.edit.folder') }}</a-select-option>
+            <a-select-option value="File">{{
+              t('plugins.general_adapter.panel.edit.singleFile')
+            }}</a-select-option>
+            <a-select-option value="Folder">{{
+              t('plugins.general_adapter.panel.edit.folder')
+            }}</a-select-option>
           </a-select>
         </a-form-item>
       </a-col>
@@ -112,7 +122,7 @@ const {
         <a-form-item>
           <template #label>
             <FieldLabelWithHint
-              :text="t('core.edit.whenConfigurationFileUpdated')"
+              :text="t('plugins.general_adapter.panel.edit.whenConfigurationFileUpdated')"
               variant="form"
             />
           </template>
@@ -122,10 +132,18 @@ const {
             v-model:value="generalConfig.script.update_config_mode"
             @change="handleChange('script', 'update_config_mode', $event)"
           >
-            <a-select-option value="Never">{{ t('core.edit.never') }}</a-select-option>
-            <a-select-option value="Success">{{ t('core.edit.success') }}</a-select-option>
-            <a-select-option value="Failure">{{ t('core.edit.failure') }}</a-select-option>
-            <a-select-option value="Always">{{ t('core.edit.always') }}</a-select-option>
+            <a-select-option value="Never">{{
+              t('plugins.general_adapter.panel.edit.never')
+            }}</a-select-option>
+            <a-select-option value="Success">{{
+              t('plugins.general_adapter.panel.edit.success')
+            }}</a-select-option>
+            <a-select-option value="Failure">{{
+              t('plugins.general_adapter.panel.edit.failure')
+            }}</a-select-option>
+            <a-select-option value="Always">{{
+              t('plugins.general_adapter.panel.edit.always')
+            }}</a-select-option>
           </a-select>
         </a-form-item>
       </a-col>
@@ -134,8 +152,8 @@ const {
       <a-col :xs="24" :md="12">
         <SwitchTile
           v-model:checked="generalConfig.script.if_track_process"
-          :title="t('core.edit.trackChildProcesses')"
-          :description="t('core.edit.treatScriptAsFinished')"
+          :title="t('plugins.general_adapter.panel.edit.trackChildProcesses')"
+          :description="t('plugins.general_adapter.panel.edit.treatScriptAsFinished')"
           @change="handleChange('script', 'if_track_process', $event)"
         />
       </a-col>
@@ -146,14 +164,14 @@ const {
         <a-form-item>
           <template #label>
             <FieldLabelWithHint
-              :text="t('core.edit.nameTrackedProcess')"
-              :hint="t('core.edit.nameProcessTrackOpen')"
+              :text="t('plugins.general_adapter.panel.edit.nameTrackedProcess')"
+              :hint="t('plugins.general_adapter.panel.edit.nameProcessTrackOpen')"
               variant="form"
             />
           </template>
           <a-input
             v-model:value="generalConfig.script.track_process_name"
-            :placeholder="t('core.edit.enterProcessNameTrack')"
+            :placeholder="t('plugins.general_adapter.panel.edit.enterProcessNameTrack')"
             class="modern-input"
             @blur="
               handleChange('script', 'track_process_name', generalConfig.script.track_process_name)
@@ -165,8 +183,8 @@ const {
         <a-form-item>
           <template #label>
             <FieldLabelWithHint
-              :text="t('core.edit.pathTrackedProcess')"
-              :hint="t('core.edit.executablePathProcessTrack')"
+              :text="t('plugins.general_adapter.panel.edit.pathTrackedProcess')"
+              :hint="t('plugins.general_adapter.panel.edit.executablePathProcessTrack')"
               variant="form"
             />
           </template>
@@ -174,12 +192,16 @@ const {
             v-model="generalConfig.script.track_process_exe"
             size="middle"
             mode="file"
-            :placeholder="t('core.edit.pickProcessExecutablePath')"
-            :pick-label="t('core.edit.pickFile')"
+            :placeholder="t('plugins.general_adapter.panel.edit.pickProcessExecutablePath')"
+            :pick-label="t('plugins.general_adapter.panel.edit.pickFile')"
             @pick="selectTrackProcessExe"
           >
             <template #after-pick>
-              <a-button danger :aria-label="t('core.edit.clearPath')" @click="clearTrackProcessExe">
+              <a-button
+                danger
+                :aria-label="t('plugins.general_adapter.panel.edit.clearPath')"
+                @click="clearTrackProcessExe"
+              >
                 <template #icon>
                   <DeleteOutlined />
                 </template>
@@ -192,14 +214,14 @@ const {
         <a-form-item>
           <template #label>
             <FieldLabelWithHint
-              :text="t('core.edit.trackedProcessCommandLine')"
-              :hint="t('core.edit.commandLineProcessTrack')"
+              :text="t('plugins.general_adapter.panel.edit.trackedProcessCommandLine')"
+              :hint="t('plugins.general_adapter.panel.edit.commandLineProcessTrack')"
               variant="form"
             />
           </template>
           <a-input
             v-model:value="generalConfig.script.track_process_cmdline"
-            :placeholder="t('core.edit.enterProcessCommandLine')"
+            :placeholder="t('plugins.general_adapter.panel.edit.enterProcessCommandLine')"
             class="modern-input"
             @blur="
               handleChange(

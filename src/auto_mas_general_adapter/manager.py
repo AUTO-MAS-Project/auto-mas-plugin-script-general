@@ -17,20 +17,15 @@ from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
-from auto_mas_core.adapters.script import UserExpander
+from auto_mas_core import Config, TaskMode, config_manager
+from auto_mas_core.adapters.script import UserExpander, send_task_notice
 from auto_mas_core.host import core_notify_report as _node_report
-from auto_mas_core.host.config import config_manager
-from auto_mas_core.host.core import Config, Notify, Publisher
-from auto_mas_core.host.models_notification_report import (
-    TaskResultReport,
-    UserReportText,
-)
-from auto_mas_core.host.models_schema import WSTaskNoticeData
-from auto_mas_core.host.models_task import TaskMode
+from auto_mas_core.host.models_notification_report import UserReportText
 from auto_mas_core.host.task_client import client_executable_path
 from auto_mas_core.host.task_game import game_device_id, game_target_id
-from auto_mas_core.host.utils import LOG_TYPE_ERROR, TASK_MODE_ZH, get_logger, log_box
-from auto_mas_core.host.utils import io as _utils_io
+from auto_mas_core.notify import Notify, TaskResultReport
+from auto_mas_core.utils import LOG_TYPE_ERROR, TASK_MODE_ZH, get_logger, log_box
+from auto_mas_core.utils import io as _utils_io
 
 from .auto_proxy import AutoProxyTask
 from .config import GeneralConfig
@@ -313,12 +308,8 @@ class GeneralExpander(UserExpander[GeneralConfig]):
             )
         except Exception as e:
             logger.opt(exception=True).warning(f"推送代理结果时出现异常: {e}")
-            await Publisher.send(
-                id=self.task_info.task_id,
-                type="task.notice",
-                data=WSTaskNoticeData(
-                    level="error", message=f"推送代理结果时出现异常: {e}"
-                ),
+            await send_task_notice(
+                self.task_info, level="error", message=f"推送代理结果时出现异常: {e}"
             )
 
     def _render_user_results(self, *, has_uncompleted: bool) -> str:

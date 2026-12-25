@@ -6,8 +6,7 @@
 
 from uuid import UUID
 
-from auto_mas_core.host.config import ConfigEntry, config_manager
-from auto_mas_core.host.core import Config
+from auto_mas_core import Config, ConfigEntry, config_manager
 from auto_mas_core.host.services import ConfigCenter
 
 from .config import GeneralConfig

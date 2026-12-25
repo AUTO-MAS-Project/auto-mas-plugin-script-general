@@ -7,17 +7,18 @@ from _strptime import TimeRE
 from pathlib import Path as NativePath
 from typing import Annotated, Any, ClassVar, Literal, Self
 
-from auto_mas_core import GameBinding, ScriptEntry
-from auto_mas_core.adapters.script import TASK_INPUT
-from auto_mas_core.host.config import (
+from auto_mas_core import (
     ConfigCollection,
     ConfigGroup,
+    GameBinding,
+    ScriptEntry,
     UiVisibility,
     collection,
     config_manager,
-    legacy,
     ui,
 )
+from auto_mas_core.adapters.script import TASK_INPUT
+from auto_mas_core.host.config import legacy
 from auto_mas_core.host.config_hints import (
     migrate_legacy_collections,
     migrate_legacy_fields,

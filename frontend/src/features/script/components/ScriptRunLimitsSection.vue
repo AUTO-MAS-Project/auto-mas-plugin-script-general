@@ -39,8 +39,8 @@ const { t } = useI18n()
       <ScriptRunLimitField
         v-model="dailyLimit"
         kind="daily"
-        :label="dailyLabel ?? t('core.edit.runsPerDay')"
-        :hint="dailyHint ?? t('core.edit.k0MeansNoLimit')"
+        :label="dailyLabel ?? t('plugins.general_adapter.panel.edit.runsPerDay')"
+        :hint="dailyHint ?? t('plugins.general_adapter.panel.edit.k0MeansNoLimit')"
         :enhanced="enhanced"
         @save="emit('save', 'proxy_times_limit')"
       />
@@ -49,7 +49,7 @@ const { t } = useI18n()
       <ScriptRunLimitField
         v-model="retryLimit"
         kind="retry"
-        :label="retryLabel ?? t('core.edit.retryLimit2')"
+        :label="retryLabel ?? t('plugins.general_adapter.panel.edit.retryLimit2')"
         :hint="retryHint"
         :enhanced="enhanced"
         @save="emit('save', 'run_times_limit')"
@@ -59,7 +59,7 @@ const { t } = useI18n()
       <ScriptRunLimitField
         v-model="timeout"
         kind="timeout"
-        :label="timeoutLabel ?? t('core.edit.runTimeoutMinutes')"
+        :label="timeoutLabel ?? t('plugins.general_adapter.panel.edit.runTimeoutMinutes')"
         :hint="timeoutHint"
         :enhanced="enhanced"
         @save="emit('save', 'run_time_limit')"

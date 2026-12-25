@@ -16,7 +16,6 @@ from .manager import GeneralExpander
 from .panel_api import router
 from .sharing import general_share_service
 from .tools.restore_service import RESTORE_POOLS
-from .universal_plan import configured_days
 
 
 def check_session(config: ScriptEntry, context: ExecutionSessionCheckContext):
@@ -48,21 +47,24 @@ def check_session(config: ScriptEntry, context: ExecutionSessionCheckContext):
 
 class Plugin(ScriptAdapterPlugin):
     api_router = router
-    wants = ("obs.save_replay",)
+    wants = (
+        "obs.save_replay",
+        "maafw.project.v1.detect_path",
+        "maafw.project.v1.reimport",
+    )
     provides_services = {
-        "general.plan.v1.configured_days": "plan_days",
         "general.logs.v1.preview": "preview",
-        "general.template.v1.inspect": "inspect_template",
         "general.template.v1.import": "import_template",
-        "general.template.v1.upload": "upload_template",
     }
     script_type_key = "General"
     decl = ScriptTypeDecl(
         script_type=GeneralConfig,
+        creation_group="general",
         user_type=GeneralUserConfig,
         plan_type=UniversalPlanConfig,
         expander_class=GeneralExpander,
         restore_pools=tuple(RESTORE_POOLS),
+        # 新账号直接使用原生配置，旧账号缺少来源字段时仍按独立配置迁移。
         new_user_defaults=lambda: {"info": {"mode": "native"}},
         execution_session_check=check_session,
     )
@@ -78,9 +80,6 @@ class Plugin(ScriptAdapterPlugin):
     async def on_disable(self) -> None:
         GeneralConfig.related_config = {}
         GeneralUserConfig.related_config = {}
-
-    async def plan_days(self, plan_id: str) -> list[str]:
-        return configured_days(plan_id)
 
     async def preview(
         self,
@@ -104,22 +103,9 @@ class Plugin(ScriptAdapterPlugin):
                 return None
             raise
 
-    async def inspect_template(
-        self, script_id: str, config_name: str
-    ) -> list[dict[str, str]]:
-        _, risks = general_share_service.build_share_config(script_id, config_name)
-        return risks
-
     async def import_template(
         self, script_id: str, config_key: str, version_no: int | None
     ) -> None:
         await general_share_service.import_script_from_share(
             script_id, config_key, version_no
-        )
-
-    async def upload_template(
-        self, script_id: str, config_name: str, description: str, acknowledged: bool
-    ) -> None:
-        await general_share_service.upload_script_to_share(
-            script_id, config_name, description, acknowledged
         )

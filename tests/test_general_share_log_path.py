@@ -36,6 +36,8 @@ async def test_log_template_uses_recipient_local_appdata(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(local))
     script = GeneralConfig(
         Info={"RootPath": root},
+        Game={"Enabled": True},
+        Run={"RunTimesLimit": 3},
         Script={
             "ScriptPath": root / "run.exe",
             "ConfigPath": root / "settings.json",
@@ -50,6 +52,11 @@ async def test_log_template_uses_recipient_local_appdata(tmp_path, monkeypatch):
     service = share_service.GeneralShareService(scripts=store, config_center=center)
     uid = str(uuid4())
     exported, risks = service.build_share_config(uid, "template")
+    assert set(exported) == {"Info", "Game", "Run", "Script"}
+    assert exported["Info"]["Name"] == "template"
+    assert exported["Game"]["Enabled"] is True
+    assert exported["Run"]["RunTimesLimit"] == 3
+    assert "ExecutionSession" not in exported["Run"]
     assert exported["Script"]["LogPath"] == f"%LOCALAPPDATA%/{relative}"
     assert exported["Script"]["TrackProcessExe"] == "%APPDATA%/tracked.exe"
     assert exported["Script"]["ConfigPath"] == str(

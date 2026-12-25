@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
-import { useScriptLogPreview } from '@auto-mas/host'
-import { debugLogPattern } from '@auto-mas/host'
+import { useScriptLogPreview, useScriptPanel } from '../logPreview'
+import { scriptRequest } from '../scriptRequest'
 import type { PushLogPattern } from './usePushLogPatterns'
 
 interface DebugResult {
@@ -12,6 +12,7 @@ interface DebugResult {
 }
 
 export function useLogPatternDebug() {
+  const { panel } = useScriptPanel()
   const modalOpen = ref(false)
   const input = ref('')
   const results = ref<DebugResult[]>([])
@@ -50,12 +51,12 @@ export function useLogPatternDebug() {
     running.value = true
     compileError.value = null
     try {
-      const data = await debugLogPattern(pattern, input.value)
-      if (data.code !== 200) {
-        compileError.value = data.message || '调试请求失败'
-        results.value = []
-        return
-      }
+      const data = await scriptRequest<{ configError?: string | null; results: DebugResult[] }>(
+        panel,
+        'POST',
+        'debug-pattern',
+        { pattern, logText: input.value }
+      )
       if (data.configError) {
         compileError.value = data.configError
         results.value = []
@@ -69,7 +70,7 @@ export function useLogPatternDebug() {
         error: r.error || null,
       }))
     } catch (error) {
-      compileError.value = '调试请求失败: ' + (error as Error).message
+      compileError.value = (error as Error).message || panel.t('panel.requestFailed')
       results.value = []
     } finally {
       running.value = false

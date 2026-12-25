@@ -24,8 +24,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional, Protocol
 
-from auto_mas_core.adapters.script import AutoProxyWorker
-from auto_mas_core.host.core import Config, History, Notify, Publisher
+from auto_mas_core import Config, History, LogRecord
+from auto_mas_core.adapters.script import (
+    AutoProxyWorker,
+    begin_attempt,
+    operation,
+    point,
+    send_task_notice,
+)
 from auto_mas_core.host.core_history import HistorySaveError, aggregate_data
 from auto_mas_core.host.core_notify_task_content import (
     build_script_statistics_payload as build_script_statistics_payload,
@@ -35,9 +41,7 @@ from auto_mas_core.host.models_schema import (
     HistoryAggregationItem,
     HistoryAttachmentInput,
     HistoryWrite,
-    WSTaskNoticeData,
 )
-from auto_mas_core.host.models_task import LogRecord
 from auto_mas_core.host.services import execute_script_task
 from auto_mas_core.host.task_client import ClientProcess, client_executable_path
 from auto_mas_core.host.task_game import BoundEmulator
@@ -46,8 +50,13 @@ from auto_mas_core.host.task_proxy_helpers import (
     push_dispatch_log,
     read_config_base,
 )
-from auto_mas_core.host.task_run_flow import begin_attempt, operation, point
-from auto_mas_core.host.utils import (
+from auto_mas_core.host.utils import match_log_signs
+from auto_mas_core.host.utils_common_process_manager import (
+    has_process_window,
+    wait_process_window_ready,
+)
+from auto_mas_core.notify import Notify, read_notification_text
+from auto_mas_core.utils import (
     LOG_TYPE_NORMAL,
     UTC4,
     LogMonitor,
@@ -59,16 +68,10 @@ from auto_mas_core.host.utils import (
     get_logger,
     load_patterns,
     log_box,
-    match_log_signs,
     process,
     strptime,
 )
-from auto_mas_core.host.utils import io as _utils_io
-from auto_mas_core.host.utils_common_process_manager import (
-    has_process_window,
-    wait_process_window_ready,
-)
-from auto_mas_core.notify import read_notification_text
+from auto_mas_core.utils import io as _utils_io
 
 from .launch import launch_script, stop_previous_script
 from .log_locator import LogLocator
@@ -96,7 +99,7 @@ class _Replay(Protocol):
 async def _failure_replay() -> HistoryAttachmentInput | None:
     """在停止进程前取当前服务，故障只影响本次视频。"""
     try:
-        from auto_mas_core.host.core import Plugin
+        from auto_mas_core import Plugin
 
         save = Plugin.services.get("obs.save_replay")
         if save is None:
@@ -380,13 +383,10 @@ class AutoProxyTask(AutoProxyWorker):
         self.check_result = await self._check_account()
         if self.check_result != "Pass":
             if self.cur_user_item.status == "异常":
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type="task.notice",
-                    data=WSTaskNoticeData(
-                        level="error",
-                        message=f"账号 {self.cur_user_item.name} 检查未通过: {self.check_result}",
-                    ),
+                await send_task_notice(
+                    self.task_info,
+                    level="error",
+                    message=f"账号 {self.cur_user_item.name} 检查未通过: {self.check_result}",
                 )
             elif self.cur_user_item.status == "跳过":
                 reason = self.check_result
@@ -611,19 +611,13 @@ class AutoProxyTask(AutoProxyWorker):
 
         if e is None:
             logger.warning(f"账号: {self.cur_user_uid} - {error_message}")
-            await Publisher.send(
-                id=self.task_info.task_id,
-                type="task.notice",
-                data=WSTaskNoticeData(level="error", message=error_message),
-            )
+            await send_task_notice(self.task_info, level="error", message=error_message)
         else:
             logger.opt(exception=True).warning(
                 f"账号: {self.cur_user_uid} - {error_message}: {e}"
             )
-            await Publisher.send(
-                id=self.task_info.task_id,
-                type="task.notice",
-                data=WSTaskNoticeData(level="error", message=f"{error_message}: {e}"),
+            await send_task_notice(
+                self.task_info, level="error", message=f"{error_message}: {e}"
             )
         await self.cur_user_log.set_state(content=[f"{error_message}, 无日志记录"])
         await self.cur_user_log.set_state(status=error_message)
@@ -1027,21 +1021,15 @@ class AutoProxyTask(AutoProxyWorker):
             )
         except Exception as e:
             logger.opt(exception=True).warning(f"推送通知时出现异常: {e}")
-            await Publisher.send(
-                id=self.task_info.task_id,
-                type="task.notice",
-                data=WSTaskNoticeData(
-                    level="error", message=f"推送通知时出现异常: {e}"
-                ),
+            await send_task_notice(
+                self.task_info, level="error", message=f"推送通知时出现异常: {e}"
             )
 
     async def on_crash(self, e: Exception):
         await self.cur_user_item.set_state(status="异常")
         logger.opt(exception=True).warning(f"自动代理任务出现异常: {e}")
-        await Publisher.send(
-            id=self.task_info.task_id,
-            type="task.notice",
-            data=WSTaskNoticeData(level="error", message=f"自动代理任务出现异常: {e}"),
+        await send_task_notice(
+            self.task_info, level="error", message=f"自动代理任务出现异常: {e}"
         )
 
     @property
@@ -1064,11 +1052,7 @@ class AutoProxyTask(AutoProxyWorker):
                 await self._plan.unlock(self._ticket)
 
     async def send_notice(self, *, level, message):
-        await Publisher.send(
-            id=self.task_info.task_id,
-            type="task.notice",
-            data=WSTaskNoticeData(level=level, message=message),
-        )
+        await send_task_notice(self.task_info, level=level, message=message)
 
     @property
     def run_timeout_seconds(self) -> float:

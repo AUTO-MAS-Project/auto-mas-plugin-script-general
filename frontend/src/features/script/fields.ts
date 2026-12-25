@@ -61,25 +61,69 @@ export function useScriptFields(generalConfig: ReturnType<typeof createGeneralSc
     },
   })
   const rules = {
-    name: [{ required: true, message: t('core.edit.enterScriptName'), trigger: 'blur' }],
+    name: [
+      {
+        required: true,
+        message: t('plugins.general_adapter.panel.edit.enterScriptName'),
+        trigger: 'blur',
+      },
+    ],
     rootPath: [
-      { required: true, message: t('core.edit.pickScriptRootDirectory2'), trigger: 'blur' },
+      {
+        required: true,
+        message: t('plugins.general_adapter.panel.edit.pickScriptRootDirectory2'),
+        trigger: 'blur',
+      },
     ],
-    scriptPath: [{ required: true, message: t('core.edit.pickMainProgramPath'), trigger: 'blur' }],
+    scriptPath: [
+      {
+        required: true,
+        message: t('plugins.general_adapter.panel.edit.pickMainProgramPath'),
+        trigger: 'blur',
+      },
+    ],
     configPath: [
-      { required: true, message: t('core.edit.pickConfigurationFilePath'), trigger: 'blur' },
+      {
+        required: true,
+        message: t('plugins.general_adapter.panel.edit.pickConfigurationFilePath'),
+        trigger: 'blur',
+      },
     ],
-    logPath: [{ required: true, message: t('core.edit.pickLogFilePath'), trigger: 'blur' }],
+    logPath: [
+      {
+        required: true,
+        message: t('plugins.general_adapter.panel.edit.pickLogFilePath'),
+        trigger: 'blur',
+      },
+    ],
     logTimeStart: [
-      { required: true, message: t('core.edit.enterWhereLogTimestamp2'), trigger: 'blur' },
+      {
+        required: true,
+        message: t('plugins.general_adapter.panel.edit.enterWhereLogTimestamp2'),
+        trigger: 'blur',
+      },
     ],
     logTimeEnd: [
-      { required: true, message: t('core.edit.enterWhereLogTimestamp'), trigger: 'blur' },
+      {
+        required: true,
+        message: t('plugins.general_adapter.panel.edit.enterWhereLogTimestamp'),
+        trigger: 'blur',
+      },
     ],
     logTimeFormat: [
-      { required: true, message: t('core.edit.enterLogTimestampFormat'), trigger: 'blur' },
+      {
+        required: true,
+        message: t('plugins.general_adapter.panel.edit.enterLogTimestampFormat'),
+        trigger: 'blur',
+      },
     ],
-    errorLog: [{ required: true, message: t('core.edit.enterFailureLog'), trigger: 'blur' }],
+    errorLog: [
+      {
+        required: true,
+        message: t('plugins.general_adapter.panel.edit.enterFailureLog'),
+        trigger: 'blur',
+      },
+    ],
   }
 
   return { formData, rules }

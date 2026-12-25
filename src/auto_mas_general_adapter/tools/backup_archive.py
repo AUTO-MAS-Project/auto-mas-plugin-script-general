@@ -45,16 +45,16 @@ General 特有的 File/Folder 两态语义与恢复前强制归档。
 import shutil
 from pathlib import Path
 
-from auto_mas_core.host.utils import get_logger
 from auto_mas_core.host.utils_common_config import archive as _utils_config_archive
+from auto_mas_core.utils import get_logger
 
 logger = get_logger("通用脚本配置备份")
 
 
 def data_root() -> Path:
     """分身收到的 data_path 已限定到当前托管，宿主传入的是公共 data 目录。"""
+    from auto_mas_core import Config
     from auto_mas_core.execution_session import is_worker
-    from auto_mas_core.host.core import Config
 
     # WorkerLaunchSpec.data_path 已限定为 data/<script_id>，宿主则持有 data。
     return Config.data_path.parent if is_worker() else Config.data_path

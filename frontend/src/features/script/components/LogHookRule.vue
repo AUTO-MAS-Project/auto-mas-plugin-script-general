@@ -52,17 +52,17 @@ const onNameChange = (name: string | undefined) => {
 // 正则语法提示：后端仍是唯一判据，非法正则在运行时只是被跳过
 const matchError = computed(() => {
   const error = validateRegexPattern(local.value.match || '')
-  return error ? `正则语法错误：${error}` : null
+  return error ? t('plugins.general_adapter.panel.log.syntax', { error }) : null
 })
 
 const getTypeHint = (type: LogHookType): string =>
   type === 'drop'
-    ? '命中即丢弃该行，用于过滤心跳、进度刷屏等噪声日志'
-    : '按匹配正则替换命中内容后继续交给后续规则，用于脱敏与格式归一化'
+    ? t('plugins.general_adapter.panel.edit.dropWholeLineWhen')
+    : t('plugins.general_adapter.panel.edit.rewriteLineMatchPattern')
 
 const typeOptions = [
-  { value: 'drop', label: t('core.edit.drop') },
-  { value: 'replace', label: t('core.edit.rewrite') },
+  { value: 'drop', label: t('plugins.general_adapter.panel.edit.drop') },
+  { value: 'replace', label: t('plugins.general_adapter.panel.edit.rewrite') },
 ]
 </script>
 
@@ -100,14 +100,14 @@ const typeOptions = [
           >
             <template #label>
               <FieldLabelWithHint
-                :text="t('core.edit.matchPattern')"
-                :hint="t('core.edit.requiredEmptyValueDisables3')"
+                :text="t('plugins.general_adapter.panel.edit.matchPattern')"
+                :hint="t('plugins.general_adapter.panel.edit.requiredEmptyValueDisables3')"
                 variant="form"
               />
             </template>
             <a-input
               v-model:value="local.match"
-              :placeholder="t('core.edit.exampleHeartbeatCurrentProgress')"
+              :placeholder="t('plugins.general_adapter.panel.edit.exampleHeartbeatCurrentProgress')"
               size="middle"
               @blur="commit"
             />
@@ -117,14 +117,14 @@ const typeOptions = [
           <a-form-item class="compact-form-item">
             <template #label>
               <FieldLabelWithHint
-                :text="t('core.edit.replace')"
-                :hint="t('core.edit.replacementTextMatchBack')"
+                :text="t('plugins.general_adapter.panel.edit.replace')"
+                :hint="t('plugins.general_adapter.panel.edit.replacementTextMatchBack')"
                 variant="form"
               />
             </template>
             <a-input
               v-model:value="local.replace"
-              :placeholder="t('core.edit.exampleToken')"
+              :placeholder="t('plugins.general_adapter.panel.edit.exampleToken')"
               size="middle"
               @blur="commit"
             />
@@ -136,7 +136,9 @@ const typeOptions = [
     <template #footer>
       <div class="hook-rule-footer">
         <span class="footer-type-tag">{{
-          local.type === 'drop' ? t('core.edit.drop') : t('core.edit.rewrite')
+          local.type === 'drop'
+            ? t('plugins.general_adapter.panel.edit.drop')
+            : t('plugins.general_adapter.panel.edit.rewrite')
         }}</span>
         <span class="footer-hint">{{ getTypeHint(local.type) }}</span>
       </div>

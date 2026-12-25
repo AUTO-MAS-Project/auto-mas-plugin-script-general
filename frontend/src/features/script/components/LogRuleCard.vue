@@ -53,14 +53,14 @@ const onEnabledChange = (enabled: boolean) => {
   <div :class="['log-rule-card', { 'rule-disabled': !enabled }]">
     <div class="rule-header">
       <div class="rule-header-left">
-        <DragHandle :title="t('core.edit.dragRule')" />
+        <DragHandle :title="t('plugins.general_adapter.panel.edit.dragRule')" />
         <slot name="type" />
       </div>
 
       <div class="rule-title-wrap" @click="startEditName">
         <EditOutlined v-if="!editingName" class="rule-title-icon" />
         <span v-if="!editingName" class="rule-title">
-          {{ name?.trim() || `规则${index + 1}` }}
+          {{ name?.trim() || t('plugins.general_adapter.panel.log.rule', { n: index + 1 }) }}
         </span>
         <a-input
           v-else
@@ -68,7 +68,7 @@ const onEnabledChange = (enabled: boolean) => {
           v-model:value="nameValue"
           class="rule-title-input"
           size="small"
-          :placeholder="t('core.edit.ruleTitle')"
+          :placeholder="t('plugins.general_adapter.panel.edit.ruleTitle')"
           @click.stop
           @blur="finishEditName"
           @press-enter="finishEditName"
@@ -79,23 +79,23 @@ const onEnabledChange = (enabled: boolean) => {
         <slot name="header-extra" />
         <a-switch :checked="enabled" size="small" @change="onEnabledChange" />
 
-        <a-tooltip v-if="showDebug" :title="t('core.edit.debug')">
+        <a-tooltip v-if="showDebug" :title="t('plugins.general_adapter.panel.edit.debug')">
           <a-button
             size="small"
             class="rule-op-btn"
-            :aria-label="t('core.edit.debug')"
+            :aria-label="t('plugins.general_adapter.panel.edit.debug')"
             @click="emit('debug')"
           >
             <slot name="debug-icon" />
           </a-button>
         </a-tooltip>
 
-        <a-tooltip :title="t('core.edit.delete')">
+        <a-tooltip :title="t('plugins.general_adapter.panel.edit.delete')">
           <a-button
             size="small"
             danger
             class="rule-op-btn"
-            :aria-label="t('core.edit.delete')"
+            :aria-label="t('plugins.general_adapter.panel.edit.delete')"
             @click="emit('remove')"
           >
             <DeleteOutlined />

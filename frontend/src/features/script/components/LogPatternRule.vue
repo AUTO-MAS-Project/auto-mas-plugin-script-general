@@ -57,36 +57,36 @@ const onLogTypeChange = (logType: string) => {
 
 const getLogTypeHint = (logType: string | undefined): string => {
   if (logType === '失败') {
-    return '仅在本次任务存在未完成账号时纳入推送报告'
+    return t('plugins.general_adapter.panel.log.failedOnly')
   }
-  return '始终纳入推送报告'
+  return t('plugins.general_adapter.panel.log.always')
 }
 
 const getPatternTypeHint = (type: PushLogPatternType): string => {
   if (type === 'split') {
-    return '按关键字过滤行后，用头/尾关键字截取中间内容，多个关键字以「|」分隔任一命中'
+    return t('plugins.general_adapter.panel.edit.filterLinesByKeyword')
   }
   if (type === 'regex') {
-    return '先用匹配正则过滤日志行，再用表达式中 $() 提取字段并支持函数链'
+    return t('plugins.general_adapter.panel.edit.matchLineRegexThen')
   }
-  return '用起始/结束正则划定多行窗口，达到最大行数强制关闭，再用表达式提取并拼接字段'
+  return t('plugins.general_adapter.panel.edit.extractFieldsFromWindow')
 }
 
 const getPatternTypeLabel = (type: PushLogPatternType): string => {
-  if (type === 'split') return '字符串切割'
-  if (type === 'regex') return '表达式'
-  return '多行聚合'
+  if (type === 'split') return t('plugins.general_adapter.panel.edit.stringSplitting')
+  if (type === 'regex') return t('plugins.general_adapter.panel.edit.expression')
+  return t('plugins.general_adapter.panel.edit.multiLineAggregation')
 }
 
 const typeOptions = [
-  { value: 'split', label: t('core.edit.stringSplitting') },
-  { value: 'regex', label: t('core.edit.expression') },
-  { value: 'multiline', label: t('core.edit.multiLineAggregation') },
+  { value: 'split', label: t('plugins.general_adapter.panel.edit.stringSplitting') },
+  { value: 'regex', label: t('plugins.general_adapter.panel.edit.expression') },
+  { value: 'multiline', label: t('plugins.general_adapter.panel.edit.multiLineAggregation') },
 ]
 
 const logTypeOptions = [
-  { value: '普通', label: t('core.edit.normal'), color: 'primary' },
-  { value: '失败', label: t('core.edit.failed'), color: 'error' },
+  { value: '普通', label: t('plugins.general_adapter.panel.edit.normal'), color: 'primary' },
+  { value: '失败', label: t('plugins.general_adapter.panel.edit.failed'), color: 'error' },
 ]
 </script>
 
@@ -144,20 +144,22 @@ const logTypeOptions = [
         <a-col :span="24">
           <a-form-item class="compact-form-item">
             <template #label>
-              <a-tooltip :title="t('core.edit.requiredEmptyValueDisables2')">
+              <a-tooltip
+                :title="t('plugins.general_adapter.panel.edit.requiredEmptyValueDisables2')"
+              >
                 <span class="form-label">
-                  {{ t('core.edit.keyword') }}
+                  {{ t('plugins.general_adapter.panel.edit.keyword') }}
                   <QuestionCircleOutlined class="help-icon" />
                   <span class="doc-link" @click.stop="$emit('open-docs', 'split')">
                     <BookOutlined />
-                    {{ t('core.edit.documentation') }}
+                    {{ t('plugins.general_adapter.panel.edit.documentation') }}
                   </span>
                 </span>
               </a-tooltip>
             </template>
             <a-input
               v-model:value="local.match"
-              :placeholder="t('core.edit.exampleTaskDoneSuccess')"
+              :placeholder="t('plugins.general_adapter.panel.edit.exampleTaskDoneSuccess')"
               size="middle"
               @blur="commit"
             />
@@ -167,20 +169,20 @@ const logTypeOptions = [
           <a-form-item class="compact-form-item">
             <template #label>
               <FieldLabelWithHint
-                :text="t('core.edit.leadingKeyword')"
-                :hint="t('core.edit.cutFromStartLine')"
+                :text="t('plugins.general_adapter.panel.edit.leadingKeyword')"
+                :hint="t('plugins.general_adapter.panel.edit.cutFromStartLine')"
                 variant="form"
               />
             </template>
             <div class="inline-checkbox-row">
               <a-input
                 v-model:value="local.head"
-                :placeholder="t('core.edit.leaveEmptySkipLeading')"
+                :placeholder="t('plugins.general_adapter.panel.edit.leaveEmptySkipLeading')"
                 size="middle"
                 @blur="commit"
               />
               <a-checkbox v-model:checked="local.headInclude" @change="commit">{{
-                t('core.edit.include')
+                t('plugins.general_adapter.panel.edit.include')
               }}</a-checkbox>
             </div>
           </a-form-item>
@@ -189,20 +191,20 @@ const logTypeOptions = [
           <a-form-item class="compact-form-item">
             <template #label>
               <FieldLabelWithHint
-                :text="t('core.edit.trailingKeyword')"
-                :hint="t('core.edit.cutFromKeywordEnd')"
+                :text="t('plugins.general_adapter.panel.edit.trailingKeyword')"
+                :hint="t('plugins.general_adapter.panel.edit.cutFromKeywordEnd')"
                 variant="form"
               />
             </template>
             <div class="inline-checkbox-row">
               <a-input
                 v-model:value="local.tail"
-                :placeholder="t('core.edit.leaveEmptySkipTrailing')"
+                :placeholder="t('plugins.general_adapter.panel.edit.leaveEmptySkipTrailing')"
                 size="middle"
                 @blur="commit"
               />
               <a-checkbox v-model:checked="local.tailInclude" @change="commit">{{
-                t('core.edit.include')
+                t('plugins.general_adapter.panel.edit.include')
               }}</a-checkbox>
             </div>
           </a-form-item>
@@ -216,20 +218,22 @@ const logTypeOptions = [
         <a-col :span="24">
           <a-form-item class="compact-form-item">
             <template #label>
-              <a-tooltip :title="t('core.edit.requiredEmptyValueDisables4')">
+              <a-tooltip
+                :title="t('plugins.general_adapter.panel.edit.requiredEmptyValueDisables4')"
+              >
                 <span class="form-label">
-                  {{ t('core.edit.matchPattern') }}
+                  {{ t('plugins.general_adapter.panel.edit.matchPattern') }}
                   <QuestionCircleOutlined class="help-icon" />
                   <span class="doc-link" @click.stop="$emit('open-docs', 'regex')">
                     <BookOutlined />
-                    {{ t('core.edit.documentation') }}
+                    {{ t('plugins.general_adapter.panel.edit.documentation') }}
                   </span>
                 </span>
               </a-tooltip>
             </template>
             <a-input
               v-model:value="local.match"
-              :placeholder="t('core.edit.exampleTaskRun')"
+              :placeholder="t('plugins.general_adapter.panel.edit.exampleTaskRun')"
               size="middle"
               @blur="commit"
             />
@@ -238,20 +242,20 @@ const logTypeOptions = [
         <a-col :span="24">
           <a-form-item class="compact-form-item">
             <template #label>
-              <a-tooltip :title="t('core.edit.expressionSyntaxHint')">
+              <a-tooltip :title="t('plugins.general_adapter.panel.edit.expressionSyntaxHint')">
                 <span class="form-label">
-                  {{ t('core.edit.extractionPattern') }}
+                  {{ t('plugins.general_adapter.panel.edit.extractionPattern') }}
                   <QuestionCircleOutlined class="help-icon" />
                   <span class="doc-link" @click.stop="$emit('open-docs', 'expression')">
                     <BookOutlined />
-                    {{ t('core.edit.documentation') }}
+                    {{ t('plugins.general_adapter.panel.edit.documentation') }}
                   </span>
                 </span>
               </a-tooltip>
             </template>
             <a-input
               v-model:value="local.extract"
-              :placeholder="t('core.edit.exampleTaskRunS')"
+              :placeholder="t('plugins.general_adapter.panel.edit.exampleTaskRunS')"
               size="middle"
               @blur="commit"
             />
@@ -267,14 +271,14 @@ const logTypeOptions = [
           <a-form-item class="compact-form-item">
             <template #label>
               <FieldLabelWithHint
-                :text="t('core.edit.startPattern')"
-                :hint="t('core.edit.requiredEmptyValueDisables')"
+                :text="t('plugins.general_adapter.panel.edit.startPattern')"
+                :hint="t('plugins.general_adapter.panel.edit.requiredEmptyValueDisables')"
                 variant="form"
               />
             </template>
             <a-input
               v-model:value="local.start"
-              :placeholder="t('core.edit.exampleFullRunStarted')"
+              :placeholder="t('plugins.general_adapter.panel.edit.exampleFullRunStarted')"
               size="middle"
               @blur="commit"
             />
@@ -284,14 +288,14 @@ const logTypeOptions = [
           <a-form-item class="compact-form-item">
             <template #label>
               <FieldLabelWithHint
-                :text="t('core.edit.endPattern')"
-                :hint="t('core.edit.lineMatchingThisPattern')"
+                :text="t('plugins.general_adapter.panel.edit.endPattern')"
+                :hint="t('plugins.general_adapter.panel.edit.lineMatchingThisPattern')"
                 variant="form"
               />
             </template>
             <a-input
               v-model:value="local.end"
-              :placeholder="t('core.edit.exampleTaskFinished')"
+              :placeholder="t('plugins.general_adapter.panel.edit.exampleTaskFinished')"
               size="middle"
               @blur="commit"
             />
@@ -300,20 +304,20 @@ const logTypeOptions = [
         <a-col :span="20">
           <a-form-item class="compact-form-item">
             <template #label>
-              <a-tooltip :title="t('core.edit.windowExtractionHint')">
+              <a-tooltip :title="t('plugins.general_adapter.panel.edit.windowExtractionHint')">
                 <span class="form-label">
-                  {{ t('core.edit.extractionPattern') }}
+                  {{ t('plugins.general_adapter.panel.edit.extractionPattern') }}
                   <QuestionCircleOutlined class="help-icon" />
                   <span class="doc-link" @click.stop="$emit('open-docs', 'expression')">
                     <BookOutlined />
-                    {{ t('core.edit.documentation') }}
+                    {{ t('plugins.general_adapter.panel.edit.documentation') }}
                   </span>
                 </span>
               </a-tooltip>
             </template>
             <a-input
               v-model:value="local.extract"
-              :placeholder="t('core.edit.exampleStartSEnd')"
+              :placeholder="t('plugins.general_adapter.panel.edit.exampleStartSEnd')"
               size="middle"
               @blur="commit"
             />
@@ -322,8 +326,10 @@ const logTypeOptions = [
         <a-col :span="4">
           <a-form-item class="compact-form-item">
             <template #label>
-              <a-tooltip :title="t('core.edit.maximumLinesWindowBefore')">
-                <span class="form-label">{{ t('core.edit.maximumLines') }}</span>
+              <a-tooltip :title="t('plugins.general_adapter.panel.edit.maximumLinesWindowBefore')">
+                <span class="form-label">{{
+                  t('plugins.general_adapter.panel.edit.maximumLines')
+                }}</span>
               </a-tooltip>
             </template>
             <a-input-number
@@ -348,7 +354,7 @@ const logTypeOptions = [
         </div>
         <div class="footer-right">
           <a-tag size="small" :color="local.logType === '失败' ? 'error' : 'processing'">
-            {{ local.logType || t('core.edit.normal') }}
+            {{ local.logType || t('plugins.general_adapter.panel.edit.normal') }}
           </a-tag>
           <span class="footer-hint">{{ getLogTypeHint(local.logType) }}</span>
         </div>
@@ -362,17 +368,21 @@ const logTypeOptions = [
   width: 120px;
 }
 
-.rule-log-type-group :deep(.ant-radio-button-wrapper) {
+[data-plugin-id='general_adapter'] .rule-log-type-group :deep(.ant-radio-button-wrapper) {
   padding: 0 8px;
   font-size: 12px;
 }
 
-.rule-log-type-group :deep(.ant-radio-button-wrapper-checked.is-primary) {
+[data-plugin-id='general_adapter']
+  .rule-log-type-group
+  :deep(.ant-radio-button-wrapper-checked.is-primary) {
   color: var(--ant-color-primary);
   background: var(--ant-color-primary-bg);
 }
 
-.rule-log-type-group :deep(.ant-radio-button-wrapper-checked.is-error) {
+[data-plugin-id='general_adapter']
+  .rule-log-type-group
+  :deep(.ant-radio-button-wrapper-checked.is-error) {
   color: var(--ant-color-error);
   background: var(--ant-color-error-bg);
 }
@@ -381,7 +391,7 @@ const logTypeOptions = [
   margin-bottom: 16px;
 }
 
-.compact-form-item :deep(.ant-form-item-label > label) {
+[data-plugin-id='general_adapter'] .compact-form-item :deep(.ant-form-item-label > label) {
   font-size: 13px;
 }
 
@@ -391,12 +401,12 @@ const logTypeOptions = [
   gap: 12px;
 }
 
-.inline-checkbox-row .ant-input {
+[data-plugin-id='general_adapter'] .inline-checkbox-row .ant-input {
   flex: 1;
   min-width: 0;
 }
 
-.inline-checkbox-row .ant-checkbox-wrapper {
+[data-plugin-id='general_adapter'] .inline-checkbox-row .ant-checkbox-wrapper {
   flex-shrink: 0;
   white-space: nowrap;
 }

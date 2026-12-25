@@ -1,4 +1,2 @@
-@scope (.mas-plugin-root[data-plugin-id="general_adapter"]) {
-.general-page{flex-direction:column;gap:20px;min-width:0;display:flex}
+[data-plugin-id=general_adapter] .general-page{flex-direction:column;gap:20px;min-width:0;display:flex}
 /*$vite$:1*/
-}

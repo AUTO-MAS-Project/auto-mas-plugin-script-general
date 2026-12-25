@@ -121,3 +121,99 @@ test('only the latest request can apply a normalized value after toggling back',
   assert.equal(local.script.path, 'new')
   assert.deepEqual(sync.unsaved(), [])
 })
+
+import { createLogPreview } from '../src/features/script/logPreview.ts'
+
+test('portal styles do not require the editor root and each locale contains all panel keys', () => {
+  const keys = new Set()
+  for (const surface of ['script', 'user', 'plan']) {
+    const web = pages[surface].web
+    const source = readFileSync(new URL(web.entry, root), 'utf8')
+    assert.doesNotMatch(source, /\bcore\.(?:edit|plan|scheduler|common)\./)
+    for (const key of source.match(/plugins\.general_adapter\.panel\.[\w.]+/g) || []) {
+      if (!key.endsWith('.')) keys.add(key)
+    }
+    for (const name of web.styles) {
+      const styles = readFileSync(new URL(name, root), 'utf8')
+      assert.doesNotMatch(styles, /@scope\s*\(\.mas-plugin-root/)
+      if (surface === 'script') {
+        assert.match(styles, /\.docs-body\[data-v-/)
+        assert.match(styles, /\.debug-body\[data-v-/)
+      }
+    }
+  }
+  for (const language of ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'de-DE', 'sv-SE']) {
+    const messages = JSON.parse(
+      readFileSync(new URL('../i18n/' + language + '.json', root), 'utf8')
+    )
+    for (const key of keys) assert.ok(messages[key], language + ' missing ' + key)
+  }
+})
+
+test('preview waits for root and log saves and discards stale lines on a path edit', async () => {
+  const source = vue.reactive({ path: 'old.log', root: 'logs', format: '' })
+  const reads = []
+  const notices = []
+  const panel = {
+    notify: (level, reason) => notices.push([level, reason]),
+    t: key => key,
+    checkpoint: async () => true,
+  }
+  const result = { fileName: 'test.log', lines: ['one', '', 'two'], truncated: false }
+  let resolveRead
+  const desktop = {
+    previewLog: (...args) => {
+      reads.push(args)
+      return new Promise(resolve => {
+        resolveRead = () => resolve({ code: 200, data: result })
+      })
+    },
+  }
+  const scope = vue.effectScope()
+  const preview = createLogPreview(panel, desktop, () => ({ ...source }))
+  let current = true
+  scope.run(() =>
+    preview.onChange(() => {
+      current = false
+    })
+  )
+  try {
+    let finish
+    preview.track(
+      new Promise(resolve => {
+        finish = resolve
+      }),
+      'root'
+    )
+    const pending = preview.read('head', 100, () => current)
+    await vue.nextTick()
+    assert.deepEqual(reads, [])
+    finish(false)
+    assert.equal(await pending, undefined)
+    assert.equal(await preview.read('tail', 500, () => current), undefined)
+    assert.deepEqual(reads, [])
+    assert.equal(notices.at(-1)[1], 'panel.edit.previewSaveFailed')
+    preview.track(Promise.resolve(true), 'both')
+    const old = preview.read('tail', 500, () => current)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(reads[0], ['tail', 500, ''])
+    source.path = 'new.log'
+    resolveRead()
+    assert.equal(await old, undefined)
+    source.format = null
+    current = true
+    panel.checkpoint = async () => {
+      preview.applyNormalizedPath(() => {
+        source.path = 'logs/new.log'
+      })
+      return true
+    }
+    const next = preview.read('head', 100, () => current)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(reads[1], ['head', 100, undefined])
+    resolveRead()
+    assert.deepEqual(await next, result)
+  } finally {
+    scope.stop()
+  }
+})

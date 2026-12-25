@@ -2,8 +2,12 @@
   <div class="log-timestamp-selector">
     <!-- 切换视图模式 -->
     <a-radio-group v-model:value="viewMode" class="view-mode-group" @change="onViewModeChange">
-      <a-radio-button value="input">{{ t('core.comp.textInput') }}</a-radio-button>
-      <a-radio-button value="visual">{{ t('core.comp.visualSelection') }}</a-radio-button>
+      <a-radio-button value="input">{{
+        t('plugins.general_adapter.panel.comp.textInput')
+      }}</a-radio-button>
+      <a-radio-button value="visual">{{
+        t('plugins.general_adapter.panel.comp.visualSelection')
+      }}</a-radio-button>
     </a-radio-group>
 
     <!-- 输入框模式 -->
@@ -12,7 +16,10 @@
         <a-col :xs="24" :md="12">
           <a-form-item name="logTimeStart" :rules="rules.logTimeStart">
             <template #label>
-              <FieldLabelWithHint :text="t('core.comp.logTimestampStart')" variant="form" />
+              <FieldLabelWithHint
+                :text="t('plugins.general_adapter.panel.comp.logTimestampStart')"
+                variant="form"
+              />
             </template>
             <a-input-number
               v-model:value="formData.logTimeStart"
@@ -26,7 +33,10 @@
         <a-col :xs="24" :md="12">
           <a-form-item name="logTimeEnd" :rules="rules.logTimeEnd">
             <template #label>
-              <FieldLabelWithHint :text="t('core.comp.logTimestampEnd')" variant="form" />
+              <FieldLabelWithHint
+                :text="t('plugins.general_adapter.panel.comp.logTimestampEnd')"
+                variant="form"
+              />
             </template>
             <a-input-number
               v-model:value="formData.logTimeEnd"
@@ -44,7 +54,7 @@
     <div v-else-if="viewMode === 'visual'">
       <div class="visual-mode-container">
         <div class="log-preview-header">
-          <span>{{ t('core.comp.logPreviewSelectTimestamp') }}</span>
+          <span>{{ t('plugins.general_adapter.panel.comp.logPreviewSelectTimestamp') }}</span>
           <a-typography-text v-if="isRemoteWeb" type="secondary">
             {{ t('bootstrap.comp.remoteTimestampTextMode') }}
           </a-typography-text>
@@ -55,7 +65,7 @@
             :disabled="!logFilePath"
             @click="loadLogFile"
           >
-            {{ t('core.comp.loadLog') }}
+            {{ t('plugins.general_adapter.panel.comp.loadLog') }}
           </a-button>
         </div>
 
@@ -88,17 +98,17 @@
         <div class="selection-info">
           <div class="current-selection">
             {{
-              t('core.comp.currentSelection', {
+              t('plugins.general_adapter.panel.comp.currentSelection', {
                 p0: selection.startPos + 1,
                 p1: selection.endPos + 1,
               })
             }}
             <span v-if="selectedText">{{
-              t('core.comp.selectedContent', { text: selectedText })
+              t('plugins.general_adapter.panel.comp.selectedContent', { text: selectedText })
             }}</span>
           </div>
           <a-button type="primary" :disabled="!selection.valid" @click="applySelection">
-            {{ t('core.comp.appSelection') }}
+            {{ t('plugins.general_adapter.panel.comp.appSelection') }}
           </a-button>
         </div>
       </div>
@@ -111,10 +121,10 @@ import { FieldLabelWithHint } from '@auto-mas/ui'
 import { useI18n } from 'vue-i18n'
 import { computed, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { useScriptLogPreview } from '@auto-mas/host'
-import { isRemoteWeb } from '@auto-mas/host'
+import { useScriptPanel, useScriptLogPreview } from '../logPreview'
 
 const { t } = useI18n()
+const { remote: isRemoteWeb } = useScriptPanel()
 
 interface Props {
   logFilePath?: string | null
@@ -279,7 +289,7 @@ const loadLogFile = () => load(100)
 // 应用选择
 const applySelection = async () => {
   if (!selection.valid) {
-    message.warning(t('core.comp.pickValidLogTimestamp'))
+    message.warning(t('plugins.general_adapter.panel.comp.pickValidLogTimestamp'))
     return
   }
 
@@ -290,7 +300,9 @@ const applySelection = async () => {
   await props.handleChange('script', 'log_time_start', startPos)
   await props.handleChange('script', 'log_time_end', endPos)
 
-  message.success(t('core.comp.selectionAppliedStartP0', { p0: startPos, p1: endPos }))
+  message.success(
+    t('plugins.general_adapter.panel.comp.selectionAppliedStartP0', { p0: startPos, p1: endPos })
+  )
 }
 </script>
 

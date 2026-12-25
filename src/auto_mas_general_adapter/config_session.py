@@ -18,15 +18,18 @@ import shlex
 import shutil
 from uuid import UUID
 
-from auto_mas_core.adapters.script import ScriptConfigWorker, ScriptViewWorker
-from auto_mas_core.host.core import Config, Publisher
-from auto_mas_core.host.models_schema import WSTaskNoticeData
+from auto_mas_core import Config
+from auto_mas_core.adapters.script import (
+    ScriptConfigWorker,
+    ScriptViewWorker,
+    send_task_notice,
+)
 from auto_mas_core.host.task_proxy_helpers import (
     CONFIG_BASE_NATIVE,
     CONFIG_BASE_SHARED,
     read_config_base,
 )
-from auto_mas_core.host.utils import ProcessManager, get_logger
+from auto_mas_core.utils import ProcessManager, get_logger
 
 from .config import UniversalPlanConfig
 from .launch import launch_script, stop_previous_script
@@ -165,7 +168,7 @@ class ScriptConfigTask(ScriptConfigWorker):
 
         # 查看会话的托管级入口：原生配置即所选备份，跳过下发（账号级为目录
         # 副本型，强制照常下发——GUI 所见即备份，不受原生来源门控影响）
-        if self.task_info.view_only and self.cur_user_item.user_id == "Default":
+        if self.task_info.view_only and self.cur_user_item.info.user_id == "default":
             logger.info("通用脚本查看会话跳过配置下发: 原生配置即所选备份")
             return
 
@@ -266,10 +269,8 @@ class ScriptConfigTask(ScriptConfigWorker):
     async def on_crash(self, e: Exception):
         await self.cur_user_item.set_state(status="异常")
         logger.opt(exception=True).warning(f"脚本设置任务出现异常: {e}")
-        await Publisher.send(
-            id=self.task_info.task_id,
-            type="task.notice",
-            data=WSTaskNoticeData(level="error", message=f"脚本设置任务出现异常: {e}"),
+        await send_task_notice(
+            self.task_info, level="error", message=f"脚本设置任务出现异常: {e}"
         )
 
 

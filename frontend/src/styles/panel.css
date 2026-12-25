@@ -1,4 +1,4 @@
-.general-page {
+[data-plugin-id='general_adapter'] .general-page {
   display: flex;
   flex-direction: column;
   gap: 20px;

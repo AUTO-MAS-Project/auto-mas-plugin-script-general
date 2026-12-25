@@ -3,7 +3,7 @@ import { DEFAULT_DROPDOWN_LIST_HEIGHT, resolvePluginPopupContainer } from '@auto
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CalendarOutlined } from '@ant-design/icons-vue'
-import { usePanel, openPlans, type PluginPanelContext } from '@auto-mas/host'
+import { usePanel, useScriptNavigation, type PluginPanelContext } from '@auto-mas/host'
 import {
   BasicInfoBlock,
   ConfigSourceBlock,
@@ -16,6 +16,7 @@ import { useEditorData } from '../shared/useEditorData'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
 const panel = usePanel(props.panel)
+const { openPlans } = useScriptNavigation()
 const { t } = useI18n()
 const { scriptId, userId } = panel.target
 const { result, busy, error } = useEditorData<{
@@ -26,7 +27,7 @@ const selected = computed(() => String(panel.values.value.info?.plan_id ?? '-'))
 const enabled = computed(() => selected.value !== '-')
 const planOptions = computed(() => result.value?.options ?? [])
 const options = computed(() => [
-  { label: t('core.plan.universal.fixed'), value: '-' },
+  { label: t('plugins.general_adapter.panel.plan.universal.fixed'), value: '-' },
   ...planOptions.value,
 ])
 const disabled = computed(() => panel.busy.value || panel.locked.value)
@@ -61,26 +62,26 @@ const generalConfigModeOptions = computed<
   }>
 >(() => [
   {
-    label: t('core.edit.script'),
+    label: t('plugins.general_adapter.panel.edit.script'),
     value: 'shared',
-    title: t('core.edit.script'),
-    description: t('core.edit.useScriptS'),
+    title: t('plugins.general_adapter.panel.edit.script'),
+    description: t('plugins.general_adapter.panel.edit.useScriptS'),
     icon: 'database',
     disabled: true,
-    disabledReason: t('core.edit.scriptModeDisabled'),
+    disabledReason: t('plugins.general_adapter.panel.edit.scriptModeDisabled'),
   },
   {
-    label: t('core.edit.user'),
+    label: t('plugins.general_adapter.panel.edit.user'),
     value: 'independent',
-    title: t('core.edit.user'),
-    description: t('core.edit.useThisUserS'),
+    title: t('plugins.general_adapter.panel.edit.user'),
+    description: t('plugins.general_adapter.panel.edit.useThisUserS'),
     icon: 'database',
   },
   {
-    label: t('core.edit.directControl'),
+    label: t('plugins.general_adapter.panel.edit.directControl'),
     value: 'native',
-    title: t('core.edit.directControl'),
-    description: t('core.edit.useScriptSCurrent'),
+    title: t('plugins.general_adapter.panel.edit.directControl'),
+    description: t('plugins.general_adapter.panel.edit.useScriptSCurrent'),
     icon: 'setting',
   },
 ])
@@ -89,7 +90,7 @@ const generalConfigModeOptions = computed<
 <template>
   <div class="general-page">
     <div v-if="result?.scriptName && panel.openScriptSettings" class="general-owner">
-      {{ t('core.plan.universal.script') }}
+      {{ t('plugins.general_adapter.panel.plan.universal.script') }}
       <a role="link" tabindex="0" @click="openOwner" @keydown.enter.prevent="openOwner">{{
         result.scriptName
       }}</a>
@@ -100,7 +101,7 @@ const generalConfigModeOptions = computed<
       :options="generalConfigModeOptions"
       :base-binding="{ group: 'info', field: 'mode' }"
       :show-quick-config="false"
-      :alert-message="t('core.edit.generalConfigSourceHint')"
+      :alert-message="t('plugins.general_adapter.panel.edit.generalConfigSourceHint')"
     />
     <SectionCard variant="plain">
       <a-form layout="vertical">
@@ -109,8 +110,8 @@ const generalConfigModeOptions = computed<
             <a-form-item>
               <template #label>
                 <FieldLabelWithHint
-                  :text="t('core.plan.type.universal')"
-                  :hint="t('core.plan.universal.priority')"
+                  :text="t('plugins.general_adapter.panel.plan.type.universal')"
+                  :hint="t('plugins.general_adapter.panel.plan.universal.priority')"
                   variant="form"
                 />
               </template>
@@ -130,7 +131,7 @@ const generalConfigModeOptions = computed<
           <a-col v-if="enabled || !planOptions.length" :xs="24" :md="12" class="plans-link-col">
             <a-button type="link" class="plans-button" :disabled="busy" @click="goToPlans">
               <template #icon><CalendarOutlined /></template>
-              {{ t('core.edit.goPlan') }}
+              {{ t('plugins.general_adapter.panel.edit.goPlan') }}
             </a-button>
           </a-col>
         </a-row>
@@ -150,7 +151,7 @@ const generalConfigModeOptions = computed<
   align-items: center;
   color: var(--ant-color-text-secondary);
 }
-.general-owner a {
+[data-plugin-id='general_adapter'] .general-owner a {
   overflow-wrap: anywhere;
 }
 .universal-plan-select {

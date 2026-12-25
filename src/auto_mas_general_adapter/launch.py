@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from auto_mas_core.host.services import custom_script_native
-from auto_mas_core.host.utils import ProcessInfo, ProcessManager, process
+from auto_mas_core.utils import ProcessInfo, ProcessManager, process
 
 
 async def launch_script(

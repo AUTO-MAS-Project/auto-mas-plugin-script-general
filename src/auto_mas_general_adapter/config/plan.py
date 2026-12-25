@@ -6,9 +6,9 @@ from datetime import datetime, timedelta
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
+from auto_mas_core import TaskMode, UiVisibility, Virtual, ui, virtual_field
 from auto_mas_core.adapters.script import TASK_INPUT, ScriptPlanEntry
-from auto_mas_core.host.config import UiVisibility, Virtual, legacy, ui, virtual_field
-from auto_mas_core.host.models_task import TaskMode
+from auto_mas_core.host.config import legacy
 from pydantic import Field
 
 # 目录名与当前系统语言无关，日期仍按本地时间计算。

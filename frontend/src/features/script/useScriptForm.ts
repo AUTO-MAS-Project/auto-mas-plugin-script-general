@@ -1,10 +1,8 @@
+import { provideLogPreview } from './logPreview'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  checkLocalLogFile,
-  executableFilters,
-  provideScriptLogPreview,
-  scriptAppDataPath,
+  scriptDesktop,
   type PluginPanelChange,
   type PluginPanelContext,
   type PluginPanelPickPathOptions,
@@ -30,12 +28,21 @@ export function useScriptForm(panel: PluginPanelContext) {
   const { info, script } = generalConfig
   const values: PluginPanelConfig = generalConfig
   const { formData, rules } = useScriptFields(generalConfig)
-  const { trackPathSave, applyNormalizedPath } = provideScriptLogPreview(panel, () => ({
+  const desktop = scriptDesktop(panel)
+  const executableFilters = (extensions: string[]) => [
+    ...(desktop.macOS
+      ? []
+      : [{ name: t('plugins.general_adapter.panel.edit.executables'), extensions }]),
+    { name: t('plugins.general_adapter.panel.edit.allFiles'), extensions: ['*'] },
+  ]
+  const { trackPathSave, applyNormalizedPath } = provideLogPreview(panel, desktop, () => ({
     path: script.log_path,
     root: info.root_path,
     format: script.log_path_format,
   }))
 
+  // 仅整页托管表单有根目录与多条相对路径联动、排队保存及尚未失焦的输入。
+  // 账号、计划和基本信息均直接使用面板单字段保存，不再维护第二份草稿。
   const sync = createDraftSync(values, applyNormalizedPath)
   watch(panel.values, value => sync.read(value), { immediate: true, deep: true })
 
@@ -96,7 +103,7 @@ export function useScriptForm(panel: PluginPanelContext) {
   async function choose(options: PluginPanelPickPathOptions) {
     const result = await panel.pickPath(options)
     if (result.ok === false && !result.cancelled)
-      panel.notify('error', t('core.edit.couldNotPickFile'))
+      panel.notify('error', t('plugins.general_adapter.panel.edit.couldNotPickFile'))
     return result.path || ''
   }
 
@@ -129,21 +136,25 @@ export function useScriptForm(panel: PluginPanelContext) {
     if (await saving)
       panel.notify(
         'success',
-        t(changes.length > 1 ? 'core.edit.rootPathSelectedOther' : 'core.edit.rootPathSelected')
+        t(
+          changes.length > 1
+            ? 'plugins.general_adapter.panel.edit.rootPathSelectedOther'
+            : 'plugins.general_adapter.panel.edit.rootPathSelected'
+        )
       )
   }
 
   async function selectPath(field: ScriptPath, options: PluginPanelPickPathOptions, name: string) {
     const selected = await choose(options)
     if (!selected) return
-    const check = generalPathLocation(info.root_path, await scriptAppDataPath(), selected)
+    const check = generalPathLocation(info.root_path, await desktop.appData(), selected)
     if (check !== 'allowed') {
       panel.notify(
         'error',
         t(
           check === 'missing-root'
-            ? 'core.edit.setScriptRootDirectory'
-            : 'core.edit.p0MustSitUnder',
+            ? 'plugins.general_adapter.panel.edit.setScriptRootDirectory'
+            : 'plugins.general_adapter.panel.edit.p0MustSitUnder',
           { p0: name }
         )
       )
@@ -162,13 +173,17 @@ export function useScriptForm(panel: PluginPanelContext) {
           ? undefined
           : [
               {
-                name: t('core.edit.configurationFiles'),
+                name: t('plugins.general_adapter.panel.edit.configurationFiles'),
                 extensions: ['json', 'yaml', 'yml', 'ini', 'conf', 'toml'],
               },
-              { name: t('core.edit.allFiles'), extensions: ['*'] },
+              { name: t('plugins.general_adapter.panel.edit.allFiles'), extensions: ['*'] },
             ],
       },
-      t(folder ? 'core.edit.pathFolderHoldingScript' : 'core.edit.pathScriptConfigurationFile')
+      t(
+        folder
+          ? 'plugins.general_adapter.panel.edit.pathFolderHoldingScript'
+          : 'plugins.general_adapter.panel.edit.pathScriptConfigurationFile'
+      )
     )
   }
 
@@ -176,24 +191,27 @@ export function useScriptForm(panel: PluginPanelContext) {
     const result = await pickGeneralLogFile(
       {
         selectFile: async () => [await choose({ mode: 'file' })],
-        checkGeneralLocalLogFile: checkLocalLogFile,
+        checkGeneralLocalLogFile: desktop.checkLocalFile,
       },
       info.root_path,
-      await scriptAppDataPath()
+      await desktop.appData()
     )
     if (result.status === 'canceled') return
     if (result.status === 'selected') {
       if (await trackPathSave(handleChange('script', 'log_path', result.path))) {
-        panel.notify('success', t('core.edit.logPathSelected'))
+        panel.notify('success', t('plugins.general_adapter.panel.edit.logPathSelected'))
       }
       return
     }
     const messages = {
-      'missing-root': 'core.edit.setScriptRootDirectory',
-      outside: 'core.edit.p0MustSitUnder',
-      'outside-local': 'core.edit.logPathAllowedRoots',
+      'missing-root': 'plugins.general_adapter.panel.edit.setScriptRootDirectory',
+      outside: 'plugins.general_adapter.panel.edit.p0MustSitUnder',
+      'outside-local': 'plugins.general_adapter.panel.edit.logPathAllowedRoots',
     }
-    panel.notify('error', t(messages[result.status], { p0: t('core.edit.logFilePath') }))
+    panel.notify(
+      'error',
+      t(messages[result.status], { p0: t('plugins.general_adapter.panel.edit.logFilePath') })
+    )
   }
 
   return {
@@ -209,14 +227,14 @@ export function useScriptForm(panel: PluginPanelContext) {
     selectScriptPath: () =>
       selectPath(
         'script_path',
-        { mode: 'file', filters: executableFilters(t, ['exe', 'bat']) },
-        t('core.edit.mainProgramPath')
+        { mode: 'file', filters: executableFilters(['exe', 'bat']) },
+        t('plugins.general_adapter.panel.edit.mainProgramPath')
       ),
     selectTrackProcessExe: () =>
       selectPath(
         'track_process_exe',
-        { mode: 'file', filters: executableFilters(t, ['exe']) },
-        t('core.edit.pathTrackedProcess')
+        { mode: 'file', filters: executableFilters(['exe']) },
+        t('plugins.general_adapter.panel.edit.pathTrackedProcess')
       ),
     clearTrackProcessExe: () => handleChange('script', 'track_process_exe', ''),
   }

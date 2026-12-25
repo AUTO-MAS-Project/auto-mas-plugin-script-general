@@ -152,9 +152,6 @@ const ruleHasRequiredField = (p: PushLogPattern): boolean => {
   return false
 }
 
-const ruleDisplayName = (p: PushLogPattern, idx: number): string =>
-  (p.name || '').trim() || `规则${idx + 1}`
-
 const serializePushLogPatterns = (patterns: PushLogPattern[]): string => {
   const cleaned: PushLogPattern[] = []
   for (const p of patterns) {
@@ -258,6 +255,8 @@ interface UsePushLogPatternsOptions {
 
 export function usePushLogPatterns(options: UsePushLogPatternsOptions) {
   const { t } = useI18n()
+  const ruleDisplayName = (p: PushLogPattern, idx: number): string =>
+    (p.name || '').trim() || t('plugins.general_adapter.panel.log.rule', { n: idx + 1 })
   const { patternsJson, onChange } = options
   // 默认不展示任何规则卡片，首次点击「添加规则」后才出现，避免未开启推送采集时看到空卡片
   const patterns = ref<PushLogPattern[]>([])
@@ -292,7 +291,9 @@ export function usePushLogPatterns(options: UsePushLogPatternsOptions) {
         .filter(({ p }) => p.enabled !== false && !ruleHasRequiredField(p))
         .map(({ p, i }) => ruleDisplayName(p, i))
       if (dropped.length > 0) {
-        message.warning(t('core.edit.p0MissingRequiredField', { p0: dropped.join('、') }))
+        message.warning(
+          t('plugins.general_adapter.panel.edit.p0MissingRequiredField', { p0: dropped.join('、') })
+        )
       }
     }
     emitJson(json)

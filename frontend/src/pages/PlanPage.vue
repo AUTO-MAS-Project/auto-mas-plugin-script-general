@@ -41,9 +41,10 @@ const days = computed(() => {
 })
 
 function label(day: string) {
-  if (day === 'ALL') return t('core.plan.modeAll')
-  if (day.startsWith('Day')) return t('core.plan.rotateDay', { n: day.slice(3) })
-  return t('core.plan.week.' + day)
+  if (day === 'ALL') return t('plugins.general_adapter.panel.plan.modeAll')
+  if (day.startsWith('Day'))
+    return t('plugins.general_adapter.panel.plan.rotateDay', { n: day.slice(3) })
+  return t('plugins.general_adapter.panel.plan.week.' + day)
 }
 
 function isConfigured(day: string) {
@@ -61,31 +62,35 @@ async function saveTime(field: 'reset_minute' | 'reset_hour', value: unknown) {
   <a-space direction="vertical" style="width: 100%" :size="16">
     <a-alert v-if="error" type="error" :message="error" show-icon />
     <a-descriptions :column="1" size="small"
-      ><a-descriptions-item :label="t('core.plan.universal.script')">{{
+      ><a-descriptions-item :label="t('plugins.general_adapter.panel.plan.universal.script')">{{
         result?.scriptName || '—'
       }}</a-descriptions-item></a-descriptions
     >
-    <a-alert type="info" show-icon :message="t('core.plan.universal.intro')" />
+    <a-alert
+      type="info"
+      show-icon
+      :message="t('plugins.general_adapter.panel.plan.universal.intro')"
+    />
     <a-space>
-      <span>{{ t('core.plan.universal.reset') }}</span>
+      <span>{{ t('plugins.general_adapter.panel.plan.universal.reset') }}</span>
       <a-input-number
         :value="Number(info?.reset_hour ?? 4)"
         :min="0"
         :max="23"
         :disabled="busy || locked"
-        :aria-label="t('core.plan.universal.hourLabel')"
+        :aria-label="t('plugins.general_adapter.panel.plan.universal.hourLabel')"
         @change="saveTime('reset_hour', $event)"
       />
-      <span>{{ t('core.plan.universal.hour') }}</span>
+      <span>{{ t('plugins.general_adapter.panel.plan.universal.hour') }}</span>
       <a-input-number
         :value="Number(info?.reset_minute ?? 0)"
         :min="0"
         :max="59"
         :disabled="busy || locked"
-        :aria-label="t('core.plan.universal.minuteLabel')"
+        :aria-label="t('plugins.general_adapter.panel.plan.universal.minuteLabel')"
         @change="saveTime('reset_minute', $event)"
       />
-      <span>{{ t('core.plan.universal.minute') }}</span>
+      <span>{{ t('plugins.general_adapter.panel.plan.universal.minute') }}</span>
     </a-space>
     <a-list bordered :data-source="days">
       <template #renderItem="{ item }">
@@ -95,16 +100,18 @@ async function saveTime(field: 'reset_minute' | 'reset_hour', value: unknown) {
             <a-tag :color="isConfigured(item) ? 'success' : undefined">
               {{
                 isConfigured(item)
-                  ? t('core.plan.universal.configured')
-                  : t('core.plan.universal.unconfigured')
+                  ? t('plugins.general_adapter.panel.plan.universal.configured')
+                  : t('plugins.general_adapter.panel.plan.universal.unconfigured')
               }}
             </a-tag>
           </a-space>
           <a-button
             :disabled="busy || locked || !panel.startNativeSession"
-            :aria-label="label(item) + ' · ' + t('core.plan.universal.gotoConfig')"
+            :aria-label="
+              label(item) + ' · ' + t('plugins.general_adapter.panel.plan.universal.gotoConfig')
+            "
             @click="panel.startNativeSession?.('config', item)"
-            >{{ t('core.plan.universal.gotoConfig') }}</a-button
+            >{{ t('plugins.general_adapter.panel.plan.universal.gotoConfig') }}</a-button
           >
         </a-list-item>
       </template>

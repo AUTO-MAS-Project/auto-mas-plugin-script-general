@@ -12,12 +12,15 @@ const { generalConfig, handleChange, handleGameTypeChange } = props.form
 </script>
 
 <template>
-  <SectionCard variant="plain" :title="t('core.edit.gameConfiguration')">
+  <SectionCard variant="plain" :title="t('plugins.general_adapter.panel.edit.gameConfiguration')">
     <a-row :gutter="24">
       <a-col :xs="24" :md="12">
         <a-form-item>
           <template #label>
-            <FieldLabelWithHint :text="t('core.edit.launchMode')" variant="form" />
+            <FieldLabelWithHint
+              :text="t('plugins.general_adapter.panel.edit.launchMode')"
+              variant="form"
+            />
           </template>
           <a-select
             :list-height="DEFAULT_DROPDOWN_LIST_HEIGHT"
@@ -25,21 +28,30 @@ const { generalConfig, handleChange, handleGameTypeChange } = props.form
             v-model:value="generalConfig.game_options.type"
             @change="handleGameTypeChange"
           >
-            <a-select-option value="Emulator">{{ t('core.edit.emulator2') }}</a-select-option>
-            <a-select-option value="Client">{{ t('core.edit.pcClient') }}</a-select-option>
-            <a-select-option value="URL">{{ t('core.edit.urlProtocolEG') }}</a-select-option>
+            <a-select-option value="Emulator">{{
+              t('plugins.general_adapter.panel.edit.emulator2')
+            }}</a-select-option>
+            <a-select-option value="Client">{{
+              t('plugins.general_adapter.panel.edit.pcClient')
+            }}</a-select-option>
+            <a-select-option value="URL">{{
+              t('plugins.general_adapter.panel.edit.urlProtocolEG')
+            }}</a-select-option>
           </a-select>
         </a-form-item>
       </a-col>
       <a-col v-if="generalConfig.game_options.type === 'URL'" :xs="24" :md="12">
         <a-form-item>
           <template #label>
-            <FieldLabelWithHint :text="t('core.edit.url')" variant="form" />
+            <FieldLabelWithHint
+              :text="t('plugins.general_adapter.panel.edit.url')"
+              variant="form"
+            />
           </template>
           <a-input-group class="path-input-group">
             <a-input
               v-model:value="generalConfig.game_options.url"
-              :placeholder="t('core.edit.enterUrlEG')"
+              :placeholder="t('plugins.general_adapter.panel.edit.enterUrlEG')"
               @blur="handleChange('game_options', 'url', generalConfig.game_options.url)"
             />
           </a-input-group>
@@ -49,11 +61,14 @@ const { generalConfig, handleChange, handleGameTypeChange } = props.form
       <a-col v-if="generalConfig.game_options.type === 'Client'" :xs="24" :md="12">
         <a-form-item>
           <template #label>
-            <FieldLabelWithHint :text="t('core.edit.launchArguments')" variant="form" />
+            <FieldLabelWithHint
+              :text="t('plugins.general_adapter.panel.edit.launchArguments')"
+              variant="form"
+            />
           </template>
           <a-input
             v-model:value="generalConfig.game_options.arguments"
-            :placeholder="t('core.edit.enterLaunchArguments')"
+            :placeholder="t('plugins.general_adapter.panel.edit.enterLaunchArguments')"
             class="modern-input"
             @blur="handleChange('game_options', 'arguments', generalConfig.game_options.arguments)"
           />
@@ -62,7 +77,10 @@ const { generalConfig, handleChange, handleGameTypeChange } = props.form
       <a-col v-if="generalConfig.game_options.type === 'Client'" :xs="24" :md="12">
         <a-form-item>
           <template #label>
-            <FieldLabelWithHint :text="t('core.edit.waitAfterLaunchSeconds')" variant="form" />
+            <FieldLabelWithHint
+              :text="t('plugins.general_adapter.panel.edit.waitAfterLaunchSeconds')"
+              variant="form"
+            />
           </template>
           <a-input-number
             v-model:value="generalConfig.game_options.wait_time"
@@ -79,14 +97,14 @@ const { generalConfig, handleChange, handleGameTypeChange } = props.form
         <a-form-item>
           <template #label>
             <FieldLabelWithHint
-              :text="t('core.edit.processName')"
-              :hint="t('core.edit.processNameEG')"
+              :text="t('plugins.general_adapter.panel.edit.processName')"
+              :hint="t('plugins.general_adapter.panel.edit.processNameEG')"
               variant="form"
             />
           </template>
           <a-input
             v-model:value="generalConfig.game_options.process_name"
-            :placeholder="t('core.edit.exampleStarrailExe')"
+            :placeholder="t('plugins.general_adapter.panel.edit.exampleStarrailExe')"
             class="modern-input"
             @blur="
               handleChange('game_options', 'process_name', generalConfig.game_options.process_name)
@@ -99,15 +117,15 @@ const { generalConfig, handleChange, handleGameTypeChange } = props.form
       <a-col :xs="24" :md="12">
         <SwitchTile
           v-model:checked="generalConfig.game_options.enabled"
-          :title="t('core.edit.enableGameRelatedFeatures')"
-          :description="t('core.edit.whetherAutoMasManages')"
+          :title="t('plugins.general_adapter.panel.edit.enableGameRelatedFeatures')"
+          :description="t('plugins.general_adapter.panel.edit.whetherAutoMasManages')"
           @change="handleChange('game_options', 'enabled', $event)"
         />
       </a-col>
       <a-col v-if="generalConfig.game_options.type === 'Client'" :xs="24" :md="12">
         <SwitchTile
           v-model:checked="generalConfig.game_options.if_force_close"
-          :title="t('core.edit.forceGameClose')"
+          :title="t('plugins.general_adapter.panel.edit.forceGameClose')"
           @change="handleChange('game_options', 'if_force_close', $event)"
         />
       </a-col>

@@ -6,26 +6,31 @@ from datetime import datetime
 from typing import Annotated, ClassVar, Literal, Self
 from uuid import UUID
 
-from auto_mas_core import AccountGameBinding, Config, TagItem, UserEntry
-from auto_mas_core.adapters.script import TASK_INPUT
-from auto_mas_core.host.config import (
+from auto_mas_core import (
+    AccountGameBinding,
+    Config,
     ConfigCollection,
     ConfigGroup,
+    TagItem,
     UiVisibility,
+    UserEntry,
     Virtual,
     collection,
     config_manager,
-    legacy,
-    ref,
-    tz,
     ui,
     virtual_field,
 )
-from auto_mas_core.host.config_hints import migrate_legacy_collections
+from auto_mas_core.adapters.script import TASK_INPUT
+from auto_mas_core.host.config import legacy, ref, tz
+from auto_mas_core.host.config_hints import (
+    migrate_legacy_collections,
+    migrate_legacy_fields,
+)
 from auto_mas_core.host.config_types import FilePath, WindowsNameString
 from auto_mas_core.host.models_config_queue import Webhook
 from auto_mas_core.host.models_config_shared import none_as
-from auto_mas_core.host.utils import UTC4, constants, is_remote_request
+from auto_mas_core.host.utils import is_remote_request
+from auto_mas_core.utils import UTC4, constants
 from pydantic import Field, field_validator, model_validator
 
 from .plan import UniversalPlanConfig
@@ -109,6 +114,8 @@ class GeneralUserConfig(UserEntry):
                 display_field="info.name",
             ),
         ] = Field(default="-", description="固定配置或通用脚本计划表")
+        # General 的三种来源与宿主通用枚举不同。缺省值用于还原旧账号，
+        # 新账号的来源由专项声明的 new_user_defaults 指定。
         mode: Annotated[
             Literal["shared", "independent", "native"],
             TASK_INPUT,
@@ -153,6 +160,7 @@ class GeneralUserConfig(UserEntry):
         payload = type(self)._prepare_input(payload)
         if regenerate_uuids:
             # 日期副本归属于原托管的原账号，复制时从固定配置开始。
+            payload = migrate_legacy_fields(type(self), payload)
             payload["info"] = {**payload.get("info", {}), "plan_id": "-"}
         await super()._activate_from_payload(payload, regenerate_uuids=regenerate_uuids)
 

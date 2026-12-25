@@ -149,7 +149,7 @@ watch(
 <template>
   <AppModal
     v-model:open="open"
-    :title="t('core.edit.extractionPatternReference')"
+    :title="t('plugins.general_adapter.panel.edit.extractionPatternReference')"
     :icon="BookOutlined"
     :width="1000"
     footer="none"
@@ -165,15 +165,18 @@ watch(
     wrap-class-name="log-pattern-docs-modal"
   >
     <a-tabs v-model:active-key="activeKey" size="small" class="docs-tabs">
-      <a-tab-pane key="split" :tab="t('core.edit.stringSplittingGuide')" />
-      <a-tab-pane key="regex" :tab="t('core.edit.regexGuide')" />
-      <a-tab-pane key="expression" :tab="t('core.edit.expressionGuide')" />
-      <a-tab-pane key="multiline" :tab="t('core.edit.multiLineAggregationGuide')" />
+      <a-tab-pane key="split" :tab="t('plugins.general_adapter.panel.edit.stringSplittingGuide')" />
+      <a-tab-pane key="regex" :tab="t('plugins.general_adapter.panel.edit.regexGuide')" />
+      <a-tab-pane key="expression" :tab="t('plugins.general_adapter.panel.edit.expressionGuide')" />
+      <a-tab-pane
+        key="multiline"
+        :tab="t('plugins.general_adapter.panel.edit.multiLineAggregationGuide')"
+      />
     </a-tabs>
 
     <div class="docs-body">
       <aside class="docs-toc">
-        <div class="docs-toc-title">{{ t('core.edit.directory') }}</div>
+        <div class="docs-toc-title">{{ t('plugins.general_adapter.panel.edit.directory') }}</div>
         <ul class="docs-toc-list">
           <li
             v-for="item in tocItems"
@@ -185,7 +188,12 @@ watch(
           </li>
         </ul>
       </aside>
-      <div ref="contentRef" class="docs-content markdown-content" v-html="renderedHtml"></div>
+      <div
+        ref="contentRef"
+        class="docs-content markdown-content"
+        data-plugin-id="general_adapter"
+        v-html="renderedHtml"
+      ></div>
     </div>
   </AppModal>
 </template>
@@ -262,7 +270,7 @@ watch(
 }
 
 /* ==================== Markdown 内容样式 ==================== */
-.markdown-content :deep(h1) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(h1) {
   font-size: 22px;
   font-weight: 600;
   margin: 8px 0 16px;
@@ -271,7 +279,7 @@ watch(
   color: var(--ant-color-text);
 }
 
-.markdown-content :deep(h2) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(h2) {
   font-size: 17px;
   font-weight: 600;
   margin: 22px 0 10px;
@@ -279,7 +287,7 @@ watch(
   scroll-margin-top: 12px;
 }
 
-.markdown-content :deep(h3) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(h3) {
   font-size: 14px;
   font-weight: 600;
   margin: 16px 0 8px;
@@ -287,15 +295,15 @@ watch(
   scroll-margin-top: 12px;
 }
 
-.markdown-content :deep(p) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(p) {
   font-size: 13px;
   line-height: 1.7;
   color: var(--ant-color-text);
   margin: 6px 0;
 }
 
-.markdown-content :deep(ul),
-.markdown-content :deep(ol) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(ul),
+.markdown-content[data-plugin-id='general_adapter'] :deep(ol) {
   font-size: 13px;
   line-height: 1.7;
   color: var(--ant-color-text);
@@ -303,16 +311,16 @@ watch(
   margin: 6px 0;
 }
 
-.markdown-content :deep(li) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(li) {
   margin: 2px 0;
 }
 
-.markdown-content :deep(strong) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(strong) {
   font-weight: 600;
   color: var(--ant-color-text);
 }
 
-.markdown-content :deep(code) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(code) {
   padding: 1px 6px;
   background: var(--ant-color-fill-quaternary);
   border-radius: 4px;
@@ -323,7 +331,7 @@ watch(
   color: var(--ant-color-primary);
 }
 
-.markdown-content :deep(pre) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(pre) {
   margin: 8px 0;
   padding: 10px 14px;
   background: var(--ant-color-fill-quaternary);
@@ -331,7 +339,7 @@ watch(
   overflow-x: auto;
 }
 
-.markdown-content :deep(pre code) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(pre code) {
   padding: 0;
   background: transparent;
   color: var(--ant-color-text);
@@ -339,46 +347,46 @@ watch(
   line-height: 1.6;
 }
 
-.markdown-content :deep(table) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(table) {
   width: 100%;
   border-collapse: collapse;
   margin: 10px 0;
   font-size: 12.5px;
 }
 
-.markdown-content :deep(th),
-.markdown-content :deep(td) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(th),
+.markdown-content[data-plugin-id='general_adapter'] :deep(td) {
   border: 1px solid var(--ant-color-border-secondary);
   padding: 6px 10px;
   text-align: left;
   vertical-align: top;
 }
 
-.markdown-content :deep(th) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(th) {
   background: var(--ant-color-fill-quaternary);
   font-weight: 600;
   color: var(--ant-color-text);
 }
 
-.markdown-content :deep(td) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(td) {
   color: var(--ant-color-text);
 }
 
-.markdown-content :deep(td code),
-.markdown-content :deep(th code) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(td code),
+.markdown-content[data-plugin-id='general_adapter'] :deep(th code) {
   white-space: nowrap;
 }
 
-.markdown-content :deep(a) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(a) {
   color: var(--ant-color-primary);
   text-decoration: none;
 }
 
-.markdown-content :deep(a:hover) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(a:hover) {
   text-decoration: underline;
 }
 
-.markdown-content :deep(blockquote) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(blockquote) {
   margin: 8px 0;
   padding: 6px 12px;
   border-left: 3px solid var(--ant-color-primary);
@@ -387,7 +395,7 @@ watch(
   font-size: 12.5px;
 }
 
-.markdown-content :deep(hr) {
+.markdown-content[data-plugin-id='general_adapter'] :deep(hr) {
   border: none;
   border-top: 1px solid var(--ant-color-border-secondary);
   margin: 16px 0;

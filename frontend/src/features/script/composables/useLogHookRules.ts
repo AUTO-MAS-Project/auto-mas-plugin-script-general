@@ -80,9 +80,6 @@ const serializeLogHookRules = (rules: LogHookRule[]): string => {
   return JSON.stringify(cleaned)
 }
 
-const ruleDisplayName = (rule: LogHookRule, idx: number): string =>
-  (rule.name || '').trim() || `规则${idx + 1}`
-
 interface UseLogHookRulesOptions {
   rulesJson: Ref<string>
   onChange?: (json: string) => void
@@ -92,6 +89,8 @@ interface UseLogHookRulesOptions {
 
 export function useLogHookRules(options: UseLogHookRulesOptions) {
   const { t } = useI18n()
+  const ruleDisplayName = (rule: LogHookRule, idx: number): string =>
+    (rule.name || '').trim() || t('plugins.general_adapter.panel.log.rule', { n: idx + 1 })
   const { rulesJson, onChange, masterEnabled } = options
   // 默认不展示任何规则卡片，首次点击「添加规则」后才出现，避免误导用户已存在生效规则
   const rules = ref<LogHookRule[]>([])
@@ -134,10 +133,14 @@ export function useLogHookRules(options: UseLogHookRulesOptions) {
         }
       })
       if (dropped.length > 0) {
-        message.warning(t('core.edit.p0HasNoMatch', { p0: dropped.join('、') }))
+        message.warning(
+          t('plugins.general_adapter.panel.edit.p0HasNoMatch', { p0: dropped.join('、') })
+        )
       }
       if (invalid.length > 0) {
-        message.warning(t('core.edit.matchPatternP0Has', { p0: invalid.join('、') }))
+        message.warning(
+          t('plugins.general_adapter.panel.edit.matchPatternP0Has', { p0: invalid.join('、') })
+        )
       }
     }
     emitJson(json)

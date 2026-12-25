@@ -34,6 +34,6 @@ jobs:
       expected_wheels: 1
       report_per_host: true
       host_sha: ${{ matrix.host.sha }}
-      enforcement: shadow
+      enforcement: enforce-new
       # 发布与演练在 publish.yml 中启用严格的发行包检查。
       release_mode: false

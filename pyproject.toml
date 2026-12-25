@@ -29,10 +29,6 @@ where = ["src"]
 [tool.setuptools.package-data]
 auto_mas_general_adapter = ["py.typed", "api.pyi", "services.json", "auto_mas_icon.png", "ui/*", "ui/**/*", "i18n/*.json"]
 
-[tool.auto-mas]
-bundled = true
-default-enabled = true
-
 [tool.pytest.ini_options]
 addopts = ["--import-mode=importlib"]
 asyncio_mode = "auto"

@@ -10,14 +10,13 @@ from pathlib import Path
 from typing import Any, Protocol
 from uuid import UUID
 
-from auto_mas_core.host.config import ConfigEntry
-from auto_mas_core.host.config_hints import LegacyMarker
+from auto_mas_core import ConfigEntry
 from auto_mas_core.host.services import ConfigCenterError
-from auto_mas_core.host.utils import IS_WINDOWS, get_logger
+from auto_mas_core.utils import IS_WINDOWS, get_logger
 
 from .config import GeneralConfig
 
-# 配置中心保留原有模板格式。只转换这四组带旧字段声明的面板设置，
+# 配置中心保留原有模板格式。只转换这四组面板设置，
 # 不能把账号、设备绑定、分身或日后加入的宿主字段随 model_dump 一并发出。
 _TEMPLATE_GROUPS = {
     "Info": "info",
@@ -27,14 +26,50 @@ _TEMPLATE_GROUPS = {
 }
 
 
-def _template_fields(old: str, current: str) -> dict[str, str]:
-    model = GeneralConfig.model_fields[current].annotation
-    return {
-        marker.name: name
-        for name, field in model.model_fields.items()
-        for marker in field.metadata
-        if isinstance(marker, LegacyMarker) and marker.group == old
-    }
+# 配置中心的字段名属于独立的分享协议，不能随本地迁移标注的移除而改变。
+_TEMPLATE_FIELDS = {
+    "Info": {"Name": "name", "RootPath": "root_path"},
+    "Game": {
+        "Arguments": "arguments",
+        "Enabled": "enabled",
+        "IfForceClose": "if_force_close",
+        "Path": "path",
+        "ProcessName": "process_name",
+        "Type": "type",
+        "URL": "url",
+        "WaitTime": "wait_time",
+    },
+    "Run": {
+        "HardTimeLimit": "hard_time_limit",
+        "ProxyTimesLimit": "proxy_times_limit",
+        "RunTimeLimit": "run_time_limit",
+        "RunTimesLimit": "run_times_limit",
+    },
+    "Script": {
+        "Arguments": "arguments",
+        "ConfigPath": "config_path",
+        "ConfigPathMode": "config_path_mode",
+        "ErrorLog": "error_log",
+        "ErrorLogMode": "error_log_mode",
+        "IfTrackProcess": "if_track_process",
+        "LogHookEnabled": "log_hook_enabled",
+        "LogHookRules": "log_hook_rules",
+        "LogPath": "log_path",
+        "LogPathFormat": "log_path_format",
+        "LogTimeEnd": "log_time_end",
+        "LogTimeFormat": "log_time_format",
+        "LogTimeStart": "log_time_start",
+        "PushLogEnabled": "push_log_enabled",
+        "PushLogPatterns": "push_log_patterns",
+        "ScriptPath": "script_path",
+        "SuccessLog": "success_log",
+        "SuccessLogMode": "success_log_mode",
+        "TrackProcessCmdline": "track_process_cmdline",
+        "TrackProcessExe": "track_process_exe",
+        "TrackProcessName": "track_process_name",
+        "UpdateConfigMode": "update_config_mode",
+    },
+}
 
 
 logger = get_logger("通用脚本分享")
@@ -88,8 +123,19 @@ class GeneralShareService:
             raise ConfigCenterError("配置文件不是通用托管配置, 无法导入")
 
         # 网页端手工上传的模板也可能携带账号数据；这些内容不参与导入。
-        data = {key: value for key, value in data.items() if key in _TEMPLATE_GROUPS}
-        config = GeneralConfig.model_validate(GeneralConfig.normalize_payload(data))
+        fields = {}
+        for group, current in _TEMPLATE_GROUPS.items():
+            if group not in data:
+                continue
+            raw = data[group]
+            if not isinstance(raw, dict):
+                raise ConfigCenterError(f"模板中的 {group} 必须是对象")
+            fields[current] = {
+                name: raw[key]
+                for key, name in _TEMPLATE_FIELDS[group].items()
+                if key in raw
+            }
+        config = GeneralConfig.model_validate(GeneralConfig.normalize_payload(fields))
         # 只更新 MAS 面板字段，不覆盖原生文件或账号 ConfigFile，归档池保持原职责。
         await self._scripts.update_script(UUID(script_id), config)
         logger.success(f"{script_id} 配置加载成功")
@@ -103,7 +149,7 @@ class GeneralShareService:
         config = {
             old: {
                 key: values[current][name]
-                for key, name in _template_fields(old, current).items()
+                for key, name in _TEMPLATE_FIELDS[old].items()
             }
             for old, current in _TEMPLATE_GROUPS.items()
         }

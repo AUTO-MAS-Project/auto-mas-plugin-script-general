@@ -2,8 +2,10 @@
 import { useI18n } from 'vue-i18n'
 import { usePanel, type PluginPanelContext } from '@auto-mas/host'
 import { PathPickerField, SectionCard, FieldLabelWithHint } from '@auto-mas/ui'
-import { GameBindingBlock, ScriptTemplateBlock, ProjectHintBlock } from '@auto-mas/blocks'
+import { GameBindingBlock } from '@auto-mas/blocks'
 import { useScriptForm } from '../features/script/useScriptForm'
+import ScriptTemplateBlock from '../features/script/ScriptTemplateBlock.vue'
+import ProjectHintBlock from '../features/script/ProjectHintBlock.vue'
 import ScriptFields from '../features/script/ScriptFields.vue'
 import LogFields from '../features/script/LogFields.vue'
 import GameFields from '../features/script/GameFields.vue'
@@ -24,14 +26,14 @@ const { formData, generalConfig, rules, handleChange, selectRootPath, mfwHint } 
     :rules="rules"
     :disabled="panel.locked.value || panel.busy.value"
   >
-    <SectionCard variant="plain" :title="t('core.edit.basicInfo')">
+    <SectionCard variant="plain" :title="t('plugins.general_adapter.panel.edit.basicInfo')">
       <template #actions><ScriptTemplateBlock :panel="panel" /></template>
       <a-row :gutter="24">
         <a-col :xs="24" :md="12">
-          <a-form-item name="name" :label="t('core.edit.scriptName')">
+          <a-form-item name="name" :label="t('plugins.general_adapter.panel.edit.scriptName')">
             <a-input
               v-model:value="formData.name"
-              :placeholder="t('core.edit.enterScriptName')"
+              :placeholder="t('plugins.general_adapter.panel.edit.enterScriptName')"
               @blur="handleChange('info', 'name', formData.name)"
             />
           </a-form-item>
@@ -40,8 +42,8 @@ const { formData, generalConfig, rules, handleChange, selectRootPath, mfwHint } 
           <a-form-item name="rootPath" :rules="rules.rootPath">
             <template #label>
               <FieldLabelWithHint
-                :text="t('core.edit.scriptRootDirectory')"
-                :hint="t('core.edit.rootDirectoryScriptEvery')"
+                :text="t('plugins.general_adapter.panel.edit.scriptRootDirectory')"
+                :hint="t('plugins.general_adapter.panel.edit.rootDirectoryScriptEvery')"
                 variant="form"
               />
             </template>
@@ -49,8 +51,8 @@ const { formData, generalConfig, rules, handleChange, selectRootPath, mfwHint } 
               v-model="formData.rootPath"
               size="middle"
               mode="folder"
-              :placeholder="t('core.edit.pickScriptRootDirectory2')"
-              :pick-label="t('core.edit.pickFolder')"
+              :placeholder="t('plugins.general_adapter.panel.edit.pickScriptRootDirectory2')"
+              :pick-label="t('plugins.general_adapter.panel.edit.pickFolder')"
               @pick="selectRootPath"
             />
           </a-form-item>
@@ -62,17 +64,17 @@ const { formData, generalConfig, rules, handleChange, selectRootPath, mfwHint } 
     <GameFields :form="form" />
     <GameBindingBlock :panel="panel" />
     <!-- 运行配置 -->
-    <SectionCard variant="plain" :title="t('core.edit.runConfiguration')">
+    <SectionCard variant="plain" :title="t('plugins.general_adapter.panel.edit.runConfiguration')">
       <ScriptRunLimitsSection
         v-model:hard-time-limit="generalConfig.run.hard_time_limit"
         v-model:daily-limit="generalConfig.run.proxy_times_limit"
         v-model:retry-limit="generalConfig.run.run_times_limit"
         v-model:timeout="generalConfig.run.run_time_limit"
-        :daily-hint="t('core.edit.skipRunOnceThis')"
-        :retry-label="t('core.edit.retryLimit')"
+        :daily-hint="t('plugins.general_adapter.panel.edit.skipRunOnceThis')"
+        :retry-label="t('plugins.general_adapter.panel.edit.retryLimit')"
         enhanced
-        :retry-hint="t('core.edit.ifRunStillUnfinished')"
-        :timeout-hint="t('core.edit.treatRunAsTimed')"
+        :retry-hint="t('plugins.general_adapter.panel.edit.ifRunStillUnfinished')"
+        :timeout-hint="t('plugins.general_adapter.panel.edit.treatRunAsTimed')"
         @save="key => handleChange('run', key, generalConfig.run[key])"
       />
     </SectionCard>

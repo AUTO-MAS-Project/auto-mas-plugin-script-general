@@ -17,7 +17,7 @@ const { formData, generalConfig, rules, handleChange, selectLogPath } = props.fo
 const logTimeFormatPreview = computed(() => {
   const format = formData.logTimeFormat || ''
   if (!format.trim()) {
-    return '请输入日志时间戳格式后查看示例'
+    return t('plugins.general_adapter.panel.log.timeExample')
   }
 
   const tokenMap: Record<string, string> = {
@@ -46,49 +46,51 @@ const hasFractionalSecondToken = computed(() => {
 })
 
 // ==================== 成功/失败标志匹配模式 ====================
-const LOG_SIGN_MODE_TIP =
-  '关键字：以「 | 」分隔多个关键字，任一子串命中即匹配；正则：整条配置按 Python 正则匹配'
+const logSignModeTip = computed(() => t('plugins.general_adapter.panel.log.modeTip'))
 
 const successLogPlaceholder = computed(() =>
   generalConfig.script.success_log_mode === 'Regex'
-    ? '请输入脚本成功日志正则，例如：任务.*执行完成'
-    : '请输入脚本成功日志，以「 | 」进行分割'
+    ? t('plugins.general_adapter.panel.log.successRegex')
+    : t('plugins.general_adapter.panel.log.successKeywords')
 )
 
 const errorLogPlaceholder = computed(() =>
   generalConfig.script.error_log_mode === 'Regex'
-    ? '请输入脚本失败日志正则，例如：(连接失败|运行超时)'
-    : '请输入脚本失败日志，以「 | 」进行分割'
+    ? t('plugins.general_adapter.panel.log.errorRegex')
+    : t('plugins.general_adapter.panel.log.errorKeywords')
 )
 
 // 正则模式下给出编辑期语法提示；后端仍是唯一判据，非法正则只是永不命中
 const successLogRegexError = computed(() => {
   if (generalConfig.script.success_log_mode !== 'Regex') return null
   const error = validateRegexPattern(generalConfig.script.success_log)
-  return error ? `正则语法错误：${error}` : null
+  return error ? t('plugins.general_adapter.panel.log.syntax', { error }) : null
 })
 
 const errorLogRegexError = computed(() => {
   if (generalConfig.script.error_log_mode !== 'Regex') return null
   const error = validateRegexPattern(generalConfig.script.error_log)
-  return error ? `正则语法错误：${error}` : null
+  return error ? t('plugins.general_adapter.panel.log.syntax', { error }) : null
 })
 </script>
 
 <template>
-  <SectionCard variant="plain" :title="t('core.scheduler.log.title')">
+  <SectionCard variant="plain" :title="t('plugins.general_adapter.panel.scheduler.log.title')">
     <a-row :gutter="24">
       <a-col :xs="24" :md="12">
         <a-form-item name="logPath" :rules="rules.logPath">
           <template #label>
-            <FieldLabelWithHint :text="t('core.edit.logFilePath')" variant="form" />
+            <FieldLabelWithHint
+              :text="t('plugins.general_adapter.panel.edit.logFilePath')"
+              variant="form"
+            />
           </template>
           <PathPickerField
             v-model="formData.logPath"
             size="middle"
             mode="file"
-            :placeholder="t('core.edit.pickLogFile')"
-            :pick-label="t('core.edit.pickFile')"
+            :placeholder="t('plugins.general_adapter.panel.edit.pickLogFile')"
+            :pick-label="t('plugins.general_adapter.panel.edit.pickFile')"
             @pick="selectLogPath"
           />
         </a-form-item>
@@ -97,18 +99,18 @@ const errorLogRegexError = computed(() => {
         <a-form-item>
           <template #label>
             <span class="form-label">
-              {{ t('core.edit.logFileNameFormat') }}
-              <a-tooltip :title="t('core.edit.formatLogFileName')">
+              {{ t('plugins.general_adapter.panel.edit.logFileNameFormat') }}
+              <a-tooltip :title="t('plugins.general_adapter.panel.edit.formatLogFileName')">
                 <QuestionCircleOutlined class="help-icon" />
               </a-tooltip>
-              <a-tooltip :title="t('core.edit.mxuLogsNamedBy')">
+              <a-tooltip :title="t('plugins.general_adapter.panel.edit.mxuLogsNamedBy')">
                 <QuestionCircleOutlined class="help-icon" style="margin-left: 2px" />
               </a-tooltip>
             </span>
           </template>
           <a-input
             v-model:value="generalConfig.script.log_path_format"
-            :placeholder="t('core.edit.logFileNameFormat2')"
+            :placeholder="t('plugins.general_adapter.panel.edit.logFileNameFormat2')"
             class="modern-input"
             @blur="handleChange('script', 'log_path_format', generalConfig.script.log_path_format)"
           />
@@ -127,20 +129,24 @@ const errorLogRegexError = computed(() => {
       <a-col :xs="24" :md="12">
         <a-form-item name="logTimeFormat" :rules="rules.logTimeFormat">
           <template #label>
-            <FieldLabelWithHint :text="t('core.edit.logTimestampFormat')" variant="form" />
+            <FieldLabelWithHint
+              :text="t('plugins.general_adapter.panel.edit.logTimestampFormat')"
+              variant="form"
+            />
           </template>
           <a-input
             v-model:value="formData.logTimeFormat"
-            :placeholder="t('core.edit.enterScriptLogTimestamp')"
+            :placeholder="t('plugins.general_adapter.panel.edit.enterScriptLogTimestamp')"
             class="modern-input"
             @blur="handleChange('script', 'log_time_format', formData.logTimeFormat)"
           />
           <div class="format-preview">
-            {{ t('core.edit.examplePreview')
+            {{ t('plugins.general_adapter.panel.edit.examplePreview')
             }}<span class="format-preview-value">{{ logTimeFormatPreview }}</span>
           </div>
           <div v-if="hasFractionalSecondToken" class="format-preview-tip">
-            {{ t('core.edit.tipFAcceptsBoth') }} {{ t('core.edit.k123456DigitCountLog') }}
+            {{ t('plugins.general_adapter.panel.edit.tipFAcceptsBoth') }}
+            {{ t('plugins.general_adapter.panel.edit.k123456DigitCountLog') }}
           </div>
         </a-form-item>
       </a-col>
@@ -151,8 +157,8 @@ const errorLogRegexError = computed(() => {
         <a-form-item>
           <template #label>
             <FieldLabelWithHint
-              :text="t('core.edit.successLog')"
-              :hint="t('core.edit.whenSetIfAny')"
+              :text="t('plugins.general_adapter.panel.edit.successLog')"
+              :hint="t('plugins.general_adapter.panel.edit.whenSetIfAny')"
               variant="form"
             />
           </template>
@@ -163,7 +169,7 @@ const errorLogRegexError = computed(() => {
             @blur="handleChange('script', 'success_log', generalConfig.script.success_log)"
           >
             <template #addonBefore>
-              <a-tooltip :title="LOG_SIGN_MODE_TIP">
+              <a-tooltip :title="logSignModeTip">
                 <a-select
                   :list-height="DEFAULT_DROPDOWN_LIST_HEIGHT"
                   :get-popup-container="resolvePluginPopupContainer"
@@ -171,8 +177,12 @@ const errorLogRegexError = computed(() => {
                   class="log-sign-mode-select"
                   @change="handleChange('script', 'success_log_mode', $event)"
                 >
-                  <a-select-option value="Split">{{ t('core.edit.keyword2') }}</a-select-option>
-                  <a-select-option value="Regex">{{ t('core.edit.regex') }}</a-select-option>
+                  <a-select-option value="Split">{{
+                    t('plugins.general_adapter.panel.edit.keyword2')
+                  }}</a-select-option>
+                  <a-select-option value="Regex">{{
+                    t('plugins.general_adapter.panel.edit.regex')
+                  }}</a-select-option>
                 </a-select>
               </a-tooltip>
             </template>
@@ -186,8 +196,8 @@ const errorLogRegexError = computed(() => {
         <a-form-item name="errorLog" :rules="rules.errorLog">
           <template #label>
             <FieldLabelWithHint
-              :text="t('core.edit.failureLog')"
-              :hint="t('core.edit.ifFailureLogAppears')"
+              :text="t('plugins.general_adapter.panel.edit.failureLog')"
+              :hint="t('plugins.general_adapter.panel.edit.ifFailureLogAppears')"
               variant="form"
             />
           </template>
@@ -198,7 +208,7 @@ const errorLogRegexError = computed(() => {
             @blur="handleChange('script', 'error_log', formData.errorLog)"
           >
             <template #addonBefore>
-              <a-tooltip :title="LOG_SIGN_MODE_TIP">
+              <a-tooltip :title="logSignModeTip">
                 <a-select
                   :list-height="DEFAULT_DROPDOWN_LIST_HEIGHT"
                   :get-popup-container="resolvePluginPopupContainer"
@@ -206,8 +216,12 @@ const errorLogRegexError = computed(() => {
                   class="log-sign-mode-select"
                   @change="handleChange('script', 'error_log_mode', $event)"
                 >
-                  <a-select-option value="Split">{{ t('core.edit.keyword2') }}</a-select-option>
-                  <a-select-option value="Regex">{{ t('core.edit.regex') }}</a-select-option>
+                  <a-select-option value="Split">{{
+                    t('plugins.general_adapter.panel.edit.keyword2')
+                  }}</a-select-option>
+                  <a-select-option value="Regex">{{
+                    t('plugins.general_adapter.panel.edit.regex')
+                  }}</a-select-option>
                 </a-select>
               </a-tooltip>
             </template>

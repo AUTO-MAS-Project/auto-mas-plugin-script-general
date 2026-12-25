@@ -17,20 +17,8 @@
       "signature": [
         "async def __call__(self, script_id: str, mode: Literal['head', 'tail'], lines: int, *, fmt: str | None = None) -> tuple[str, list[str], bool] | None: ..."
       ],
-      "line": 85,
+      "line": 84,
       "doc": "日期模板未匹配返回 None，显式路径不存在仍按文件缺失处理。"
-    },
-    {
-      "service": "general.plan.v1.configured_days",
-      "method": "plan_days",
-      "protocol": "GeneralPlanV1ConfiguredDaysCall",
-      "async": true,
-      "overload": false,
-      "signature": [
-        "async def __call__(self, plan_id: str) -> list[str]: ..."
-      ],
-      "line": 82,
-      "doc": ""
     },
     {
       "service": "general.template.v1.import",
@@ -41,31 +29,7 @@
       "signature": [
         "async def __call__(self, script_id: str, config_key: str, version_no: int | None) -> None: ..."
       ],
-      "line": 113,
-      "doc": ""
-    },
-    {
-      "service": "general.template.v1.inspect",
-      "method": "inspect_template",
-      "protocol": "GeneralTemplateV1InspectCall",
-      "async": true,
-      "overload": false,
-      "signature": [
-        "async def __call__(self, script_id: str, config_name: str) -> list[dict[str, str]]: ..."
-      ],
-      "line": 107,
-      "doc": ""
-    },
-    {
-      "service": "general.template.v1.upload",
-      "method": "upload_template",
-      "protocol": "GeneralTemplateV1UploadCall",
-      "async": true,
-      "overload": false,
-      "signature": [
-        "async def __call__(self, script_id: str, config_name: str, description: str, acknowledged: bool) -> None: ..."
-      ],
-      "line": 120,
+      "line": 106,
       "doc": ""
     }
   ],

@@ -44,8 +44,8 @@
 import uuid
 from pathlib import Path
 
-from auto_mas_core.host.utils import get_logger
 from auto_mas_core.host.utils_common_config import restore as _utils_config_restore
+from auto_mas_core.utils import get_logger
 
 from .backup_archive import (
     collect_mas_files,

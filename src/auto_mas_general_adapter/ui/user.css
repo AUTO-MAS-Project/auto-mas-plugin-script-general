@@ -1,4 +1,2 @@
-@scope (.mas-plugin-root[data-plugin-id="general_adapter"]) {
-.general-page{flex-direction:column;gap:20px;min-width:0;display:flex}.general-owner[data-v-0e3ea1b6]{color:var(--ant-color-text-secondary);flex-wrap:wrap;align-items:center;gap:10px;display:flex}.general-owner a[data-v-0e3ea1b6]{overflow-wrap:anywhere}.universal-plan-select[data-v-0e3ea1b6]{width:100%}.plans-link-col[data-v-0e3ea1b6]{align-items:flex-end;padding-bottom:24px;display:flex}.plans-button[data-v-0e3ea1b6]{align-items:center;gap:4px;font-size:14px;display:flex}
+[data-plugin-id=general_adapter] .general-page{flex-direction:column;gap:20px;min-width:0;display:flex}.general-owner[data-v-773918f2]{color:var(--ant-color-text-secondary);flex-wrap:wrap;align-items:center;gap:10px;display:flex}[data-plugin-id=general_adapter] .general-owner a[data-v-773918f2]{overflow-wrap:anywhere}.universal-plan-select[data-v-773918f2]{width:100%}.plans-link-col[data-v-773918f2]{align-items:flex-end;padding-bottom:24px;display:flex}.plans-button[data-v-773918f2]{align-items:center;gap:4px;font-size:14px;display:flex}
 /*$vite$:1*/
-}

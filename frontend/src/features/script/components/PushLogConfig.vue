@@ -56,14 +56,18 @@ const onEnabledChange = (value: boolean) => {
 const addMenuItems = [
   {
     key: 'split',
-    label: t('core.edit.stringSplitting'),
-    title: t('core.edit.filterLinesByKeyword'),
+    label: t('plugins.general_adapter.panel.edit.stringSplitting'),
+    title: t('plugins.general_adapter.panel.edit.filterLinesByKeyword'),
   },
-  { key: 'regex', label: t('core.edit.expression'), title: t('core.edit.matchLineRegexThen') },
+  {
+    key: 'regex',
+    label: t('plugins.general_adapter.panel.edit.expression'),
+    title: t('plugins.general_adapter.panel.edit.matchLineRegexThen'),
+  },
   {
     key: 'multiline',
-    label: t('core.edit.multiLineAggregation'),
-    title: t('core.edit.extractFieldsFromWindow'),
+    label: t('plugins.general_adapter.panel.edit.multiLineAggregation'),
+    title: t('plugins.general_adapter.panel.edit.extractFieldsFromWindow'),
   },
 ]
 
@@ -117,30 +121,34 @@ const toggleCollapsed = () => {
     <div class="log-rule-config-header sub-section-header">
       <h3>
         <a-tooltip
-          :title="collapsed ? t('core.edit.expandRulesArea') : t('core.edit.collapseRulesArea')"
+          :title="
+            collapsed
+              ? t('plugins.general_adapter.panel.edit.expandRulesArea')
+              : t('plugins.general_adapter.panel.edit.collapseRulesArea')
+          "
         >
           <span class="log-rule-config-title" @click="toggleCollapsed">
-            {{ t('core.edit.pushSettings') }}
+            {{ t('plugins.general_adapter.panel.edit.pushSettings') }}
             <DownOutlined class="log-rule-config-title-arrow" :class="{ collapsed }" />
           </span>
         </a-tooltip>
-        <a-tooltip :title="t('core.edit.whenTaskProgressCollected')">
+        <a-tooltip :title="t('plugins.general_adapter.panel.edit.whenTaskProgressCollected')">
           <QuestionCircleOutlined class="help-icon" />
         </a-tooltip>
       </h3>
       <div class="log-rule-config-actions">
-        <a-tooltip :title="t('core.edit.progressCollectedOnlyWhen')">
+        <a-tooltip :title="t('plugins.general_adapter.panel.edit.progressCollectedOnlyWhen')">
           <a-switch
             :checked="enabled"
-            :checked-children="'启用'"
-            :un-checked-children="'停用'"
+            :checked-children="t('plugins.general_adapter.panel.edit.enabled3')"
+            :un-checked-children="t('plugins.general_adapter.panel.log.off')"
             @change="onEnabledChange"
           />
         </a-tooltip>
-        <a-tooltip :title="t('core.edit.readExtractionPatternReference')">
+        <a-tooltip :title="t('plugins.general_adapter.panel.edit.readExtractionPatternReference')">
           <a-button size="small" class="docs-btn" @click="openDocs('regex')">
             <BookOutlined />
-            {{ t('core.edit.documentation') }}
+            {{ t('plugins.general_adapter.panel.edit.documentation') }}
           </a-button>
         </a-tooltip>
       </div>
@@ -148,7 +156,7 @@ const toggleCollapsed = () => {
 
     <div v-show="!collapsed" class="log-rule-config-body">
       <div v-if="!enabled" class="log-rule-config-disabled-tip">
-        {{ t('core.edit.pushCollectionOffRules') }}
+        {{ t('plugins.general_adapter.panel.edit.pushCollectionOffRules') }}
       </div>
 
       <draggable
@@ -181,7 +189,7 @@ const toggleCollapsed = () => {
         <a-dropdown :trigger="['click']">
           <a-button type="dashed" class="add-log-rule-btn">
             <PlusOutlined />
-            {{ t('core.edit.addRule') }}
+            {{ t('plugins.general_adapter.panel.edit.addRule') }}
             <DownOutlined />
           </a-button>
           <template #overlay>
@@ -194,7 +202,12 @@ const toggleCollapsed = () => {
         </a-dropdown>
 
         <span class="log-rule-count">
-          {{ t('core.edit.ruleCountSummary', { n: patterns.length, m: activePatternCount }) }}
+          {{
+            t('plugins.general_adapter.panel.edit.ruleCountSummary', {
+              n: patterns.length,
+              m: activePatternCount,
+            })
+          }}
         </span>
       </div>
     </div>

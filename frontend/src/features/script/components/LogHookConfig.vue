@@ -56,11 +56,15 @@ const onEnabledChange = (value: boolean) => {
 }
 
 const addMenuItems = [
-  { key: 'drop', label: t('core.edit.dropLine'), title: t('core.edit.dropWholeLineWhen') },
+  {
+    key: 'drop',
+    label: t('plugins.general_adapter.panel.edit.dropLine'),
+    title: t('plugins.general_adapter.panel.edit.dropWholeLineWhen'),
+  },
   {
     key: 'replace',
-    label: t('core.edit.rewriteLine'),
-    title: t('core.edit.rewriteLineMatchPattern'),
+    label: t('plugins.general_adapter.panel.edit.rewriteLine'),
+    title: t('plugins.general_adapter.panel.edit.rewriteLineMatchPattern'),
   },
 ]
 
@@ -88,26 +92,35 @@ const onDragEnd = () => {
     <div class="log-rule-config-header sub-section-header">
       <h3>
         <a-tooltip
-          :title="collapsed ? t('core.edit.expandRulesArea') : t('core.edit.collapseRulesArea')"
+          :title="
+            collapsed
+              ? t('plugins.general_adapter.panel.edit.expandRulesArea')
+              : t('plugins.general_adapter.panel.edit.collapseRulesArea')
+          "
         >
           <span class="log-rule-config-title" @click="toggleCollapsed">
-            {{ t('core.edit.logHooks') }}
+            {{ t('plugins.general_adapter.panel.edit.logHooks') }}
             <DownOutlined class="log-rule-config-title-arrow" :class="{ collapsed }" />
           </span>
         </a-tooltip>
-        <a-tooltip :title="t('core.edit.whenScriptLogPreprocessed')">
+        <a-tooltip :title="t('plugins.general_adapter.panel.edit.whenScriptLogPreprocessed')">
           <QuestionCircleOutlined class="help-icon" />
         </a-tooltip>
       </h3>
       <div class="log-rule-config-actions">
         <span v-if="collapsed && hookRules.length > 0" class="hook-config-summary">
-          {{ t('core.edit.ruleCountSummary', { n: hookRules.length, m: activeRuleCount }) }}
+          {{
+            t('plugins.general_adapter.panel.edit.ruleCountSummary', {
+              n: hookRules.length,
+              m: activeRuleCount,
+            })
+          }}
         </span>
-        <a-tooltip :title="t('core.edit.rulesApplyOnlyWhen')">
+        <a-tooltip :title="t('plugins.general_adapter.panel.edit.rulesApplyOnlyWhen')">
           <a-switch
             :checked="enabled"
-            :checked-children="'启用'"
-            :un-checked-children="'停用'"
+            :checked-children="t('plugins.general_adapter.panel.edit.enabled3')"
+            :un-checked-children="t('plugins.general_adapter.panel.log.off')"
             @change="onEnabledChange"
           />
         </a-tooltip>
@@ -116,7 +129,7 @@ const onDragEnd = () => {
 
     <div v-show="!collapsed" class="log-rule-config-body">
       <div v-if="!enabled" class="log-rule-config-disabled-tip">
-        {{ t('core.edit.logHooksOffRules') }}
+        {{ t('plugins.general_adapter.panel.edit.logHooksOffRules') }}
       </div>
 
       <draggable
@@ -147,7 +160,7 @@ const onDragEnd = () => {
         <a-dropdown :trigger="['click']">
           <a-button type="dashed" class="add-log-rule-btn">
             <PlusOutlined />
-            {{ t('core.edit.addRule') }}
+            {{ t('plugins.general_adapter.panel.edit.addRule') }}
             <DownOutlined />
           </a-button>
           <template #overlay>
@@ -160,7 +173,12 @@ const onDragEnd = () => {
         </a-dropdown>
 
         <span class="log-rule-count">
-          {{ t('core.edit.ruleCountFooter', { n: hookRules.length, m: activeRuleCount }) }}
+          {{
+            t('plugins.general_adapter.panel.edit.ruleCountFooter', {
+              n: hookRules.length,
+              m: activeRuleCount,
+            })
+          }}
         </span>
       </div>
     </div>
