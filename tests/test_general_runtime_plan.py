@@ -336,6 +336,16 @@ async def test_removed_device_only_fails_accounts_that_need_it(
     assert detail.username == manual.user_info.name
     assert "设备已失效" in detail.message and detail.message in detail.log_content
 
+    # 协议启动不依赖托管残留的旧设备，但账号显式选择的设备仍须可用。
+    script.game_options.type = "URL"
+    script.game_options.url = "example://launch"
+    script.game_options.process_name = "example.exe"
+    await script.commit()
+    worker = await worker_for(first)
+    await worker.prepare()
+    assert worker.use_url is inherit
+    assert await worker._check_account() == ("Pass" if inherit else manual.check_result)
+
 
 @pytest.mark.parametrize("reason", ["ConfigPath未配置", "脚本启动失败"])
 async def test_crash_keeps_reason_and_one_history_record(

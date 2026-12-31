@@ -240,6 +240,7 @@ class AutoProxyTask(AutoProxyWorker):
             binding = self.script_config.game
         if (
             self.script_config.game_options.enabled
+            and not self.use_url
             and binding.game_id != "-"
             and binding.device_id != "-"
             and self.device is None
