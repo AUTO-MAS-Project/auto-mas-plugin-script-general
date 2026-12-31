@@ -136,3 +136,8 @@
 - QQ 交流群：[957750551](https://qm.qq.com/q/bd9fISNoME)
 - QQ 开发者交流群：[1094208135](https://qm.qq.com/q/MJYbfjwScM)
 - Telegram：[@AUTO_MAS_top](https://t.me/AUTO_MAS_top)
+
+## 维护更新日志
+
+用户可见改动请新增一个 [`changelog.d/` 碎片](changelog.d/README.md)，日常 PR 不改版本号和根日志。
+发版 PR 由维护者标记 `release` 后按现有版本约定运行 `python scripts/changelog.py collect`；标签本身不发布版本。
