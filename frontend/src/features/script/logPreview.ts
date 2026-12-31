@@ -30,25 +30,35 @@ export async function readPreview(file: Blob, mode: Mode, count: number) {
     else end = Math.min(boundary + 1, maxBytes)
   }
   const window = bytes.subarray(first, end)
-  let text: string
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(window)
-  } catch {
-    text = new TextDecoder('gb18030').decode(window)
+  // 先按字节找行界，只解码选中的行。某一行使用旧编码时，保留相邻的 UTF-8 日志。
+  const starts = [0]
+  for (let i = 0; i < window.length; i++) {
+    if (window[i] !== 10 && window[i] !== 13) continue
+    if (window[i] === 13 && window[i + 1] === 10) i++
+    starts.push(i + 1)
   }
-  const rows = text ? text.split(/\r\n?|\n/) : []
-  if (rows.at(-1) === '') rows.pop()
+  if (starts.at(-1) === window.length) starts.pop()
+
   const limit = count > 0 ? Math.min(Math.trunc(count), maxLines) : maxLines
-  const lines = tail
-    ? rows.slice(-limit)
-    : rows
-        .slice(0, limit)
-        .filter(line => line.trim())
-        .slice(0, 50)
+  const utf8 = new TextDecoder('utf-8', { fatal: true })
+  const gb18030 = new TextDecoder('gb18030')
+  const rows: string[] = []
+  const from = tail ? Math.max(0, starts.length - limit) : 0
+  for (let i = from; i < Math.min(from + limit, starts.length); i++) {
+    const start = starts[i]
+    let end = starts[i + 1] ?? window.length
+    while (end > start && (window[end - 1] === 10 || window[end - 1] === 13)) end--
+    const line = window.subarray(start, end)
+    try {
+      rows.push(utf8.decode(line))
+    } catch {
+      rows.push(gb18030.decode(line))
+    }
+  }
+  const visible = tail ? rows : rows.filter(line => line.trim())
   return {
-    lines,
-    truncated:
-      clipped || rows.length > limit || (!tail && rows.filter(line => line.trim()).length > 50),
+    lines: tail ? visible : visible.slice(0, 50),
+    truncated: clipped || starts.length > limit || (!tail && visible.length > 50),
   }
 }
 

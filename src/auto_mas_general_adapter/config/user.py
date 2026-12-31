@@ -17,6 +17,7 @@ from auto_mas_core import (
     Virtual,
     collection,
     config_manager,
+    select,
     ui,
     virtual_field,
 )
@@ -96,6 +97,7 @@ class GeneralUserConfig(UserEntry):
         ] = Field(default=None, description="任务前脚本路径")
         plan_id: Annotated[
             UUID | str,
+            select(option_source="plans", depends_on={"configUid": "$uid"}),
             legacy(
                 group="Info",
                 name="PlanMode",

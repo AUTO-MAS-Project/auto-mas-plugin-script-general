@@ -11,9 +11,35 @@ from app.utils import UTC4
 
 from auto_mas_general_adapter import auto_proxy as AutoProxy
 from auto_mas_general_adapter import universal_plan
+from auto_mas_general_adapter.localization import statistics_payload
 from auto_mas_general_adapter.manager import GeneralExpander
 
 from .support import create_plan, create_runtime_tree
+
+
+def test_statistics_follow_saved_language_without_translating_failures(
+    isolated_app_paths,
+):
+    settings = isolated_app_paths.config_path / "frontend_config.json"
+    report = {"user_info": "Demo", "start_time": "10:00", "end_time": "10:05"}
+    default = statistics_payload(report, True)
+    assert "代理任务全部完成" in default.text
+
+    settings.write_text('{"language": "en-US"}', encoding="utf-8")
+    message = statistics_payload(report, True)
+    assert message.title.endswith("|√|  Auto-run statistics for Demo")
+    assert message.text == (
+        "Start time: 10:00\nEnd time: 10:05\n"
+        "General script result: All auto-run tasks completed\n\n"
+    )
+    failure = statistics_payload({**report, "user_result": "原始原因"}, False)
+    assert "General script result: 原始原因" in failure.text
+
+    settings.write_text('{"language": "ja-JP"}', encoding="utf-8")
+    assert "すべての代行タスクが完了しました" in statistics_payload(report, True).text
+    for damaged in ('{"language": "../unknown"}', "null", "{"):
+        settings.write_text(damaged, encoding="utf-8")
+        assert statistics_payload(report, True).text == default.text
 
 
 @pytest_asyncio.fixture

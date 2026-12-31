@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .config import GeneralConfig, GeneralUserConfig, UniversalPlanConfig
+from .localization import messages
 from .sharing import general_share_service
 from .universal_plan import configured_days
 
@@ -37,6 +38,14 @@ def _authorize(request: Request, entry: Any, page: str) -> None:
         raise HTTPException(409, "插件界面已失效，请重新打开")
 
 
+def _plan_options(script_id: UUID) -> list[dict[str, str]]:
+    return [
+        {"label": plan.info.name, "value": str(plan.uid)}
+        for plan in Config.PlanConfig.values()
+        if isinstance(plan, UniversalPlanConfig) and plan.info.script_id == script_id
+    ]
+
+
 @router.get("/user/{script_id}/{user_id}/plans")
 async def user_plans(request: Request, script_id: UUID, user_id: UUID) -> dict:
     if request.headers.get("x-plugin-ui-script") != str(
@@ -50,12 +59,7 @@ async def user_plans(request: Request, script_id: UUID, user_id: UUID) -> dict:
     _authorize(request, user, "user")
     return {
         "scriptName": script.info.name,
-        "options": [
-            {"label": plan.info.name, "value": str(plan.uid)}
-            for plan in Config.PlanConfig.values()
-            if isinstance(plan, UniversalPlanConfig)
-            and plan.info.script_id == script_id
-        ],
+        "options": _plan_options(script_id),
     }
 
 
@@ -219,6 +223,28 @@ def _current_script(request: Request) -> GeneralConfig:
 
 class PanelRoutes:
     """固定路径由插件网关分发，面板标识由宿主注入。"""
+
+    @plugin_route("/options/plans")
+    async def plan_options(self, request: Request):
+        # 声明式表单只传账号 UID，按真实父级筛选，不接受调用方自报的托管。
+        try:
+            uid = UUID(request.query_params.get("configUid", ""))
+        except ValueError as exc:
+            raise HTTPException(400, "账号 ID 无效") from exc
+        for script in Config.ScriptConfig.values():
+            if isinstance(script, GeneralConfig) and script.users.get(uid) is not None:
+                locale = request.query_params.get("locale", "zh-CN")
+                labels = await asyncio.to_thread(messages, locale)
+                fixed = labels["plugins.general_adapter.config.info.plan_id.options.-"]
+                return {
+                    "code": 200,
+                    "status": "success",
+                    "data": [
+                        {"label": fixed, "value": "-"},
+                        *_plan_options(script.uid),
+                    ],
+                }
+        raise HTTPException(404, "找不到通用脚本账号")
 
     @plugin_route("/env")
     async def environment(self, request):

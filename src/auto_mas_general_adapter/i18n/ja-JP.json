@@ -360,5 +360,10 @@
   "plugins.general_adapter.panel.log.debug": "ルールのデバッグ",
   "plugins.general_adapter.panel.shareSaveFailed": "設定を保存できませんでした。入力内容を確認して再試行してください。",
   "plugins.general_adapter.panel.debugLimit": "ログを524,288文字、5,000行以内に短くしてから、もう一度お試しください。",
-  "plugins.general_adapter.panel.plan.universal.migrationPending": "日ごとのネイティブ設定の編集にはまだ対応していません。"
+  "plugins.general_adapter.panel.plan.universal.migrationPending": "日ごとのネイティブ設定の編集にはまだ対応していません。",
+  "plugins.general_adapter.notice.stats_title": "{account}の自動代行統計レポート",
+  "plugins.general_adapter.notice.stats_start": "開始時刻",
+  "plugins.general_adapter.notice.stats_end": "終了時刻",
+  "plugins.general_adapter.notice.stats_result": "汎用スクリプトの実行結果",
+  "plugins.general_adapter.notice.stats_done": "すべての代行タスクが完了しました"
 }

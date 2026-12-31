@@ -140,6 +140,13 @@ test('preview reads head or tail from a user-selected file without any host requ
   assert.equal((await readPreview(new Blob(['X\n'.repeat(5200)]), 'tail', -1)).lines.length, 5000)
 })
 
+test('mixed encodings only fall back for the affected lines', async () => {
+  const legacy = new Uint8Array([0xd6, 0xd0, 0xce, 0xc4]) // 中文，GB18030
+  const file = new Blob(['\uFEFF首行🌙\r\n', legacy, '\n末行\r', legacy, '\n'])
+  assert.deepEqual((await readPreview(file, 'head', 3)).lines, ['首行🌙', '中文', '末行'])
+  assert.deepEqual((await readPreview(file, 'tail', 3)).lines, ['中文', '末行', '中文'])
+})
+
 test('the script panel loads pre-rendered help separately with working anchors', () => {
   const script = readFileSync(new URL('script.js', root), 'utf8')
   for (const topic of ['split', 'regex', 'expression', 'multiline']) {

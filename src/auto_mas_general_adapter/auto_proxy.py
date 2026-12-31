@@ -32,10 +32,6 @@ from auto_mas_core.adapters.script import (
     point,
 )
 from auto_mas_core.host.core_history import HistorySaveError, aggregate_data
-from auto_mas_core.host.core_notify_task_content import (
-    DEFAULT_TEXT,
-    build_script_statistics_payload,
-)
 from auto_mas_core.host.models_notification import LocalNotice
 from auto_mas_core.host.models_schema import (
     HistoryAggregationItem,
@@ -74,6 +70,7 @@ from auto_mas_core.utils import (
 from auto_mas_core.utils import io as _utils_io
 
 from .launch import launch_script, stop_previous_script
+from .localization import statistics_payload
 from .log_locator import LogLocator
 from .log_protocol import parse_marker
 from .tools.backup_archive import mas_config_dir
@@ -993,23 +990,15 @@ class AutoProxyTask(AutoProxyWorker):
         statistics["user_info"] = self.cur_user_item.name
         statistics["start_time"] = self.user_start_time.strftime("%Y-%m-%d %H:%M:%S")
         statistics["end_time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        statistics["user_result"] = (
-            "代理任务全部完成" if self.run_complete else self.cur_user_item.result
-        )
-
-        # 判断是否成功
-        success_symbol = "√" if self.run_complete else "X"
+        if not self.run_complete:
+            statistics["user_result"] = self.cur_user_item.result
 
         try:
-            timestamp = datetime.now().strftime("%m-%d")
-            title = DEFAULT_TEXT.stats_title.format(account=self.cur_user_item.name)
+            payload = await asyncio.to_thread(
+                statistics_payload, statistics, self.run_complete
+            )
             await Notify.push_statistics_report(
-                payload=build_script_statistics_payload(
-                    title=f"{timestamp} |{success_symbol}|  {title}",
-                    message=statistics,
-                    result_label=DEFAULT_TEXT.stats_result,
-                    text_result=DEFAULT_TEXT.stats_done if self.run_complete else None,
-                ),
+                payload=payload,
                 user_config=self.cur_user_config,
                 task_info=self.task_info,
             )

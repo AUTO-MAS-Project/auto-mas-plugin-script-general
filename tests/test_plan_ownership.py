@@ -115,8 +115,11 @@ async def test_editor_only_lists_current_owner_and_checks_activation(
         }
 
     monkeypatch.setattr(Plugin, "resolve_frontend_surfaces", mounts)
+    from app.api.plugin import router as gateway
+
     app = FastAPI()
     app.include_router(router)
+    app.include_router(gateway)
     base = "/api/plugin/general_adapter/editor"
     path = f"{base}/user/{sid}/{account.uid}/plans"
     headers = {
@@ -129,6 +132,23 @@ async def test_editor_only_lists_current_owner_and_checks_activation(
     async with AsyncClient(
         transport=ASGITransport(app), base_url="http://test"
     ) as client:
+        # 声明式兜底页只提供 configUid，不能依赖原生面板的激活请求头。
+        hint = next(
+            item for item in account.ui.hints["info"] if item["field"] == "plan_id"
+        )
+        assert hint["depends_on"] == {"configUid": "$uid"}
+        url = f"/api/plugin/general_adapter/options/{hint['option_source']}"
+        choices = await client.get(
+            url, params={"configUid": str(account.uid), "locale": "en-US"}
+        )
+        assert choices.json()["data"] == [
+            {"value": "-", "label": "Fixed configuration"},
+            {"value": str(pid), "label": plan.info.name},
+        ]
+        assert (
+            await client.get(url, params={"configUid": str(other)})
+        ).status_code == 404
+        assert (await client.get(url)).status_code == 400
         assert (await client.get(path)).status_code == 403
         assert (
             await client.get(

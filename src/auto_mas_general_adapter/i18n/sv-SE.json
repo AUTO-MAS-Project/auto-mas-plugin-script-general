@@ -360,5 +360,10 @@
   "plugins.general_adapter.panel.log.debug": "Felsök regel",
   "plugins.general_adapter.panel.shareSaveFailed": "Ändringarna sparades inte. Kontrollera formuläret och försök igen.",
   "plugins.general_adapter.panel.debugLimit": "Korta ned loggen till högst 524 288 tecken och 5 000 rader och försök igen.",
-  "plugins.general_adapter.panel.plan.universal.migrationPending": "Det går ännu inte att redigera skriptets inställningar per dag."
+  "plugins.general_adapter.panel.plan.universal.migrationPending": "Det går ännu inte att redigera skriptets inställningar per dag.",
+  "plugins.general_adapter.notice.stats_title": "Statistik för automatisk körning: {account}",
+  "plugins.general_adapter.notice.stats_start": "Starttid",
+  "plugins.general_adapter.notice.stats_end": "Sluttid",
+  "plugins.general_adapter.notice.stats_result": "Resultat för det allmänna skriptet",
+  "plugins.general_adapter.notice.stats_done": "Alla automatiska uppgifter är slutförda"
 }
