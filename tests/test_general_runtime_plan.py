@@ -7,19 +7,47 @@ import pytest_asyncio
 from app.config import ConfigCollection, config_manager
 from app.core.history import HistoryStore
 from app.models.task import TaskMode
+from app.plugin.base.emulator import EmulatorControl
+from app.plugin.base.game import DeviceHandle
 from app.utils import UTC4
 
 from auto_mas_general_adapter import auto_proxy as AutoProxy
 from auto_mas_general_adapter import universal_plan
+from auto_mas_general_adapter.localization import statistics_payload
 from auto_mas_general_adapter.manager import GeneralExpander
 
-from .support import create_runtime_tree
+from .support import create_plan, create_runtime_tree
+
+
+def test_statistics_follow_saved_language_without_translating_failures(
+    isolated_app_paths,
+):
+    settings = isolated_app_paths.config_path / "frontend_config.json"
+    report = {"user_info": "Demo", "start_time": "10:00", "end_time": "10:05"}
+    default = statistics_payload(report, True)
+    assert "代理任务全部完成" in default.text
+
+    settings.write_text('{"language": "en-US"}', encoding="utf-8")
+    message = statistics_payload(report, True)
+    assert message.title.endswith("|√|  Auto-run statistics for Demo")
+    assert message.text == (
+        "Start time: 10:00\nEnd time: 10:05\n"
+        "General script result: All auto-run tasks completed\n\n"
+    )
+    failure = statistics_payload({**report, "user_result": "原始原因"}, False)
+    assert "General script result: 原始原因" in failure.text
+
+    settings.write_text('{"language": "ja-JP"}', encoding="utf-8")
+    assert "すべての代行タスクが完了しました" in statistics_payload(report, True).text
+    for damaged in ('{"language": "../unknown"}', "null", "{"):
+        settings.write_text(damaged, encoding="utf-8")
+        assert statistics_payload(report, True).text == default.text
 
 
 @pytest_asyncio.fixture
 async def plan(scheduler, isolated_app_paths, monkeypatch):
     _, scripts, _, sid = scheduler
-    pid, plan = await isolated_app_paths.add_plan("UniversalPlan", script_id=str(sid))
+    pid, plan = await create_plan(sid)
     first = next(iter(scripts[sid].users.values()))
     await isolated_app_paths.update_user(
         str(sid), str(first.uid), {"Info": {"PlanMode": str(pid), "Base": "native"}}
@@ -115,6 +143,7 @@ async def test_plan_retry_and_next_account_read_their_own_config(
     observed = []
     events = []
     replay_started = asyncio.Event()
+    pending_save = None
 
     async def replay():
         events.append("replay")
@@ -123,6 +152,8 @@ async def test_plan_retry_and_next_account_read_their_own_config(
             await asyncio.Event().wait()
 
     async def stop(*args, **kwargs):
+        nonlocal pending_save
+        pending_save = None
         events.append("stop")
 
     from app.core import Plugin
@@ -131,17 +162,35 @@ async def test_plan_retry_and_next_account_read_their_own_config(
     monkeypatch.setattr(Plugin.services, "get", services.get)
 
     async def launch(*args, **kwargs):
+        nonlocal pending_save
         observed.append(native.read_text())
-        native.write_text(f"{observed[-1]} edited")
         clock.now.return_value = datetime(2026, 11, 3, 4, 1)
         events.append("launch")
         lines = ["FAIL"] if len(observed) == 1 else ["running", "DONE"]
         if len(observed) == 2 and outcome != "success":
             lines = ["retry started", "FAIL"]
+        if lines[-1] == "DONE":
+            pending_save = f"{observed[-1]} edited"
+        else:
+            native.write_text(f"{observed[-1]} edited")
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")
         log.write_text("".join(f"{stamp} {line}\n" for line in lines))
 
+    # 成功日志出现在脚本退出前；用可控时钟模拟最后一次配置写入，强制停止会丢掉它。
+    async def advance(delay):
+        nonlocal pending_save
+        if pending_save is not None and delay:
+            native.write_text(pending_save)
+            pending_save = None
+        await asyncio.sleep(delay)
+
     monkeypatch.chdir(isolated_app_paths.work_path)
+    monkeypatch.setattr(AutoProxy, "asyncio", Mock(wraps=asyncio, sleep=advance))
+    monkeypatch.setattr(
+        AutoProxy.ProcessManager,
+        "is_running",
+        AsyncMock(side_effect=lambda: pending_save is not None),
+    )
     monkeypatch.setattr(AutoProxy.ProcessManager, "open_process", launch)
     monkeypatch.setattr(AutoProxy.ProcessManager, "kill", stop)
     monkeypatch.setattr(AutoProxy.process, "kill_process", AsyncMock())
@@ -188,23 +237,146 @@ async def test_plan_retry_and_next_account_read_their_own_config(
     ).read_text() == "native edited"
 
 
-@pytest.mark.asyncio
-async def test_missing_plan_day_explains_skip_in_account_report(
-    scheduler, plan, tmp_path
+async def only_error_record(start):
+    days = await AutoProxy.History.search(
+        start_date=start, end_date=datetime.now(UTC4).date(), mode="DAILY"
+    )
+    (record,) = [
+        item
+        for day in days.values()
+        for bucket in day.values()
+        for item in bucket.index
+    ]
+    detail = await AutoProxy.History.get_detail(record_id=record.id)
+    assert detail.status == "error" and not detail.attachments
+    return detail
+
+
+@pytest.mark.parametrize("inherit", [False, True])
+async def test_removed_device_only_fails_accounts_that_need_it(
+    scheduler, plan, tmp_path, monkeypatch, inherit
+):
+    from app.core import Config
+    from app.models.config.game import GameDeviceEntry, GameEntry
+
+    _, scripts, _, sid = scheduler
+    script = scripts[sid]
+    first, second = script.users.values()
+    games = ConfigCollection.build([GameEntry])
+    monkeypatch.setitem(config_manager._collections, "games", games)
+    monkeypatch.setattr(Config, "GameConfig", games)
+    await games.activate()
+    gid = games.add(GameEntry)
+    await games.commit()
+    devices = games[gid].devices
+    removed = devices.add(GameDeviceEntry)
+    kept = devices.add(GameDeviceEntry, payload={"info": {"index": "1"}})
+    await devices.commit()
+    (tmp_path / "script.py").touch()
+    script.script.script_path = tmp_path / "script.py"
+    script.script.config_path = tmp_path / "settings.ini"
+    script.script.log_path = tmp_path / "script.log"
+    script.game_options.enabled = True
+    script.game_options.type = "Emulator"
+    script.game.game_id = gid
+    script.game.device_id = removed if inherit else kept
+    script.run.proxy_times_limit = 1
+    await script.commit()
+    first.game.game_id = "@parent" if inherit else gid
+    if not inherit:
+        first.game.device_id = removed
+    await first.commit()
+    second.game.game_id = gid
+    second.game.device_id = kept
+    await second.commit()
+    devices.remove(removed)
+    await devices.commit()
+
+    async def worker_for(account, *, queued=False, device=None):
+        root, info, user = await create_runtime_tree(
+            script_id=str(sid), user_id=str(account.uid)
+        )
+        if queued:
+            info._run_days = (root._schedule_day,)
+        expander = GeneralExpander(info, script)
+        assert await expander.check() is None
+        # 设备已移除时，宿主把空句柄交给账号执行器。
+        return AutoProxy.AutoProxyTask(expander, user, account, device=device)
+
+    start = datetime.now(UTC4).date()
+    missing_day = await worker_for(first)
+    await missing_day.run()
+    assert missing_day.user_info.status == "跳过"
+    assert "计划表尚未配置" in missing_day.user_info.result
+    assert first.data.proxy_times == 0 and not plan.is_locked
+
+    first.info.plan_id = "-"
+    first.data.last_proxy_date = datetime.now(UTC4)
+    first.data.proxy_times = 1
+    await first.commit()
+    limited = await worker_for(first, queued=True)
+    await limited.run()
+    assert limited.user_info.status == "跳过" and "上限" in limited.user_info.result
+
+    manual = await worker_for(first)
+    await manual.run()
+    assert manual.user_info.status == "异常"
+    assert "设备已失效" in manual.user_info.result
+    assert len(manual.user_info.logs) == 1
+
+    # 第二个账号绑定的设备仍然可用。
+    handle = DeviceHandle(
+        control=Mock(spec=EmulatorControl), ticket=Mock(), device_uid=kept
+    )
+    following = await worker_for(second, device=handle)
+    await following.prepare()
+    assert await following._check_account() == "Pass"
+    assert following.game_manager.device_uid == str(kept)
+    detail = await only_error_record(start)
+    assert detail.username == manual.user_info.name
+    assert "设备已失效" in detail.message and detail.message in detail.log_content
+
+    # 协议启动不依赖托管残留的旧设备，但账号显式选择的设备仍须可用。
+    script.game_options.type = "URL"
+    script.game_options.url = "example://launch"
+    script.game_options.process_name = "example.exe"
+    await script.commit()
+    worker = await worker_for(first)
+    await worker.prepare()
+    assert worker.use_url is inherit
+    assert await worker._check_account() == ("Pass" if inherit else manual.check_result)
+
+
+@pytest.mark.parametrize("reason", ["ConfigPath未配置", "脚本启动失败"])
+async def test_crash_keeps_reason_and_one_history_record(
+    scheduler, plan, reason, tmp_path, monkeypatch
 ):
     _, scripts, _, sid = scheduler
     script = scripts[sid]
-    first = next(iter(script.users.values()))
-    script.script.config_path = tmp_path / "settings.ini"
-    await script.commit()
-    root, info, user = await create_runtime_tree(
-        script_id=str(sid), user_id=str(first.uid)
+    _, account = script.users.values()
+    if reason == "脚本启动失败":
+        account.info.mode = "native"
+        await account.commit()
+        exe = tmp_path / "script.exe"
+        exe.touch()
+        script.script.script_path = exe
+        script.script.config_path = tmp_path / "settings.ini"
+        script.script.log_path = tmp_path / "script.log"
+        await script.commit()
+        monkeypatch.setattr(
+            AutoProxy, "launch_script", AsyncMock(side_effect=RuntimeError(reason))
+        )
+        monkeypatch.setattr(AutoProxy, "stop_previous_script", AsyncMock())
+        monkeypatch.setattr(AutoProxy, "Notify", AsyncMock())
+    _, info, user = await create_runtime_tree(
+        script_id=str(sid), user_id=str(account.uid)
     )
-    await info.set_current_index(0)
-    await AutoProxy.AutoProxyTask(GeneralExpander(info, script), user, first).run()
-    assert user.status == "跳过"
-    assert "计划表尚未配置" in user.result
-    assert first.data.proxy_times == 0
+    start = datetime.now(UTC4).date()
+    await AutoProxy.AutoProxyTask(GeneralExpander(info, script), user, account).run()
+    assert user.status == "异常" and reason in user.result
+    assert len(user.logs) == 1
+    detail = await only_error_record(start)
+    assert reason in detail.message and reason in detail.log_content
 
 
 @pytest.mark.asyncio
@@ -281,119 +453,6 @@ async def test_general_native_session_restores_external_config(
 
 
 @pytest.mark.asyncio
-async def test_general_child_session_data_paths(
-    scheduler, plan, isolated_app_paths, tmp_path_factory, monkeypatch
-):
-    """真实 L2、RPC、子执行器和账号租约，Windows 登录由本地 stdio 进程替代。"""
-    import os
-    import sys
-    from types import SimpleNamespace
-
-    from app.core import Plugin
-    from app.execution_session import ExecutionSessionSpec
-    from app.models.task import TaskUserItem
-    from app.task.script_expander import ScriptExpander
-
-    manager, scripts, _, sid = scheduler
-    script = scripts[sid]
-    first, second = script.users.keys()
-    monkeypatch.setattr(
-        isolated_app_paths, "data_path", tmp_path_factory.mktemp("data")
-    )
-    plan.info.mode = "ALL"
-    await plan.commit()
-    external = tmp_path_factory.mktemp("remote")
-    exe = external / "script.exe"
-    exe.touch()
-    native = external / "settings.ini"
-    native.write_text("original")
-    script.script.script_path = exe
-    script.script.config_path = native
-    script.script.log_path = external / "run.log"
-    script.script.log_path_format = ""
-    script.script.log_time_format = "%Y-%m-%d %H:%M:%S.%f"
-    script.script.log_time_end = 26
-    script.script.success_log = "DONE"
-    script.script.update_config_mode = "Always"
-    script.run.run_times_limit = 1
-    await script.commit()
-    data = isolated_app_paths.data_path / str(sid)
-    template = data / "Plans" / str(plan.uid) / "ALL" / "ConfigFile" / native.name
-    fixed = data / str(second) / "ConfigFile" / native.name
-    for file, value in ((template, "daily"), (fixed, "fixed")):
-        file.parent.mkdir(parents=True)
-        file.write_text(value)
-    root, row, _ = await create_runtime_tree(script_id=str(sid), user_id=str(first))
-    row.info.script_type = "General"
-    row.info.execution_session = ExecutionSessionSpec(kind="child_session")
-    await row.commit()
-    row.users.add(
-        TaskUserItem, payload={"info": {"user_id": str(second), "name": "second"}}
-    )
-    await row.users.commit()
-    session = SimpleNamespace(target=row.info.execution_session)
-
-    async def spawn(spec):
-        proc = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-m",
-            "tests.general_worker",
-            "--execution-worker",
-            cwd=spec.cwd,
-            env={
-                **os.environ,
-                "PYTHONPATH": os.pathsep.join(
-                    os.path.abspath(p) for p in sys.path if p
-                ),
-            },
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-        )
-        return SimpleNamespace(
-            pid=proc.pid,
-            stdin=proc.stdin,
-            stdout=proc.stdout,
-            session=session,
-            wait=proc.wait,
-            terminate=AsyncMock(side_effect=proc.kill),
-        )
-
-    lease = SimpleNamespace(session=session, spawn_worker=spawn, release=Mock())
-    monkeypatch.setattr(
-        "app.task.script_expander.sessions.acquire_session_lease",
-        AsyncMock(return_value=lease),
-    )
-    monkeypatch.setattr(manager, "plugin_expander", Plugin.resolve_script_expander)
-    monkeypatch.setattr("app.core.History", AutoProxy.History)
-    from app.models.notification.channel import DispatchResult
-
-    notify = AsyncMock()
-    notify.push_proxy_result.return_value = DispatchResult()
-    notify.push_statistics_report.return_value = DispatchResult()
-    notify.user_statistic_targets = Mock(return_value=[])
-    monkeypatch.setattr("app.core.Notify", notify)
-    run = ScriptExpander(root, manager)
-    try:
-        await asyncio.wait_for(run._run_script(row), 40)
-    finally:
-        await run._prefetch.close()
-    assert [u.status for u in row.user_list] == ["完成", "完成"], (
-        row.log,
-        [u.result for u in row.user_list],
-    )
-    assert (external / "observed").read_text().splitlines() == ["daily", "fixed"]
-    assert fixed.read_text() == "fixed edited"
-    assert template.read_text() == "daily"
-    assert (
-        template.parent.parent / "Users" / str(first) / "ConfigFile" / native.name
-    ).read_text() == "daily"
-    assert native.read_text() == "original"
-    assert not (data / str(sid)).exists()
-    assert (data / "GeneralBackups").is_dir()
-    assert not (isolated_app_paths.work_path / "data" / str(sid)).exists()
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("mode", [TaskMode.AUTO_PROXY, TaskMode.SCRIPT_CONFIG])
 @pytest.mark.parametrize(
     "failure", ["error", "cancel", "restore_failed", "cancel_restore_failed"]
@@ -442,7 +501,7 @@ async def test_interrupted_native_account_keeps_original_config(
     with monkeypatch.context() as busy:
         if restore_failed:
             busy.setattr(
-                "auto_mas_general_adapter.manager._utils_io.restore_native_file",
+                "auto_mas_general_adapter.native_config.restore_native_file",
                 Mock(side_effect=OSError("busy")),
             )
         if cancelled:
@@ -479,8 +538,6 @@ async def test_general_account_uses_subscribed_emulator(
 ):
     from app.core import Config, GameManager
     from app.models.config.game import GameDeviceEntry, GameEntry
-    from app.plugin.base.emulator import EmulatorControl
-    from app.plugin.base.game import DeviceHandle
 
     _, scripts, _, sid = scheduler
     script = scripts[sid]
@@ -509,14 +566,22 @@ async def test_general_account_uses_subscribed_emulator(
     assert account.game.game_id == "-"
     await unbound.prepare()
     assert unbound.game_manager is None and unbound.game_path is None
+    assert await unbound._check_account() == "Pass"
+
+    # 托管已选游戏但尚未指定设备，继承空句柄也不等于设备曾经存在又失效。
+    script.game.device_id = "-"
+    await script.commit()
+    account.game.game_id = "@parent"
+    await account.commit()
+    pending = AutoProxy.AutoProxyTask(GeneralExpander(row, script), user, account)
+    await pending.prepare()
+    assert await pending._check_account() == "Pass"
+    script.game.device_id = owner_device
+    await script.commit()
 
     account.game.game_id = target
     account.game.device_id = uid
     await account.commit()
-    with pytest.raises(ValueError, match="未取得游戏设备"):
-        await AutoProxy.AutoProxyTask(
-            GeneralExpander(row, script), user, account
-        ).prepare()
     control = Mock(spec=EmulatorControl)
     control.config = games[target]
     control.resolve_device = Mock(return_value=Mock(emulator_type="test"))
@@ -573,8 +638,48 @@ async def test_native_unsuccessful_run_keeps_progress(
     assert account.status == "异常" and live.read_text() == "progress"
 
 
+@pytest.mark.parametrize("interrupt", ["marker", "rename"])
+def test_failed_snapshot_refresh_preserves_the_committed_content(
+    tmp_path, monkeypatch, interrupt
+):
+    from auto_mas_general_adapter import native_config
+
+    live = tmp_path / "settings.ini"
+    snapshot = tmp_path / "Temp"
+    live.write_bytes(b"original")
+    native_config.commit_native_file_snapshot(snapshot, live, script_id="s")
+    live.write_bytes(b"progress")
+    with monkeypatch.context() as failed:
+        if interrupt == "marker":
+            failed.setattr(
+                native_config.io,
+                "write_native_config_snapshot",
+                Mock(side_effect=OSError("disk full")),
+            )
+        else:
+            replace = native_config.replace
+
+            def fail_copy(source, target):
+                if target.name == "config.temp":
+                    raise OSError("disk full")
+                replace(source, target)
+
+            failed.setattr(native_config, "replace", fail_copy)
+        with pytest.raises(OSError, match="disk full"):
+            native_config.commit_native_file_snapshot(snapshot, live, script_id="s")
+    assert live.read_bytes() == b"progress"
+    live.unlink()
+    assert (
+        native_config.recover_native_config(
+            snapshot, live, expected_script_id="s", file_mode=True
+        )
+        == "restored"
+    )
+    assert live.read_bytes() == (b"progress" if interrupt == "rename" else b"original")
+
+
 def test_file_snapshot_survives_failed_refresh_and_manual_edit(tmp_path, monkeypatch):
-    from app.utils import io
+    from auto_mas_general_adapter import native_config as io
 
     live = tmp_path / "settings.ini"
     snapshot = tmp_path / "Temp"
@@ -583,7 +688,7 @@ def test_file_snapshot_survives_failed_refresh_and_manual_edit(tmp_path, monkeyp
     live.write_text("injected")
     io.mark_native_config_injected(snapshot, live, script_id="s")
     with monkeypatch.context() as full:
-        full.setattr(io, "_replace_file", Mock(side_effect=OSError("disk full")))
+        full.setattr(io, "replace", Mock(side_effect=OSError("disk full")))
         with pytest.raises(OSError):
             io.commit_native_file_snapshot(snapshot, live, script_id="s")
     assert (snapshot / "config.temp").read_text() == "original"
@@ -624,3 +729,61 @@ async def test_missing_account_copy_does_not_claim_external_edit(
     await expander.spawn(worker)
     await expander.finish()
     assert live.read_text() == "manual edit"
+
+
+@pytest.mark.parametrize("mode", ["File", "Folder"])
+@pytest.mark.parametrize("interruption", ["before", "after", "external"])
+async def test_recover_interrupted_injection(
+    scheduler, tmp_path, monkeypatch, mode, interruption
+):
+    """切换崩溃前后均可恢复，外部编辑不得被认作注入内容。"""
+    from auto_mas_general_adapter import native_config
+
+    _, scripts, _, sid = scheduler
+    script = scripts[sid]
+    user = next(scripts[sid].users.values())
+    live_dir = tmp_path / "live"
+    account_dir = tmp_path / "account"
+    for directory, content in ((live_dir, "original"), (account_dir, "injected")):
+        directory.mkdir()
+        (directory / "config.ini").write_text(content)
+    live_file = live_dir / "config.ini"
+    script.script.config_path = live_file if mode == "File" else live_dir
+    script.script.config_path_mode = mode
+    await script.commit()
+    _, row, account = await create_runtime_tree(
+        script_id=str(sid), user_id=str(user.uid)
+    )
+    expander = GeneralExpander(row, script)
+    await expander.prepare()
+    worker = expander.build_worker(account, user, device=None)
+    mark = native_config._mark
+
+    def fail_confirmation(*args, pending):
+        if pending:
+            mark(*args, pending=True)
+            if interruption != "before":
+                return
+        raise OSError("interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(native_config, "_mark", fail_confirmation)
+        with pytest.raises(OSError, match="interrupted"):
+            expander.inject_config(account_dir)
+    assert live_file.read_text() == (
+        "original" if interruption == "before" else "injected"
+    )
+    if interruption == "external":
+        live_file.write_text("edited")
+    with pytest.raises(RuntimeError, match="停止切换账号"):
+        expander._settle_native_config(worker)
+    await expander.finish()
+    assert live_file.read_text() == (
+        "edited" if interruption == "external" else "original"
+    )
+    assert not expander.temp_path.exists()
+    if interruption == "external":
+        assert any(
+            p.read_text() == "original"
+            for p in expander.temp_path.parent.glob("Temp.unresolved*/*")
+        )

@@ -6,8 +6,7 @@ from datetime import datetime, timedelta
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from auto_mas_core import TaskMode, UiVisibility, Virtual, ui, virtual_field
-from auto_mas_core.adapters.script import TASK_INPUT, ScriptPlanEntry
+from auto_mas_core import PlanEntry, UiVisibility, ui
 from auto_mas_core.host.config import legacy
 from pydantic import Field
 
@@ -23,8 +22,8 @@ WEEKDAYS = (
 )
 
 
-class UniversalPlanConfig(ScriptPlanEntry):
-    class InfoFields(ScriptPlanEntry.Info):
+class UniversalPlanConfig(PlanEntry):
+    class InfoFields(PlanEntry.Info):
         name: Annotated[str, legacy(group="Info", name="Name")] = Field(
             default="新通用脚本计划表", description="计划表名称"
         )
@@ -46,13 +45,7 @@ class UniversalPlanConfig(ScriptPlanEntry):
             ui(visibility=UiVisibility.DISABLE),
         ] = Field(default=None, description="所属托管")
 
-        supported_modes: Virtual[list[str]] = None
-
-    info: Annotated[InfoFields, TASK_INPUT] = Field(default_factory=InfoFields)
-
-    @virtual_field("info.supported_modes")
-    def _supported_modes(self):
-        return [TaskMode.SCRIPT_CONFIG.value] if self.info.script_id else []
+    info: InfoFields = Field(default_factory=InfoFields)
 
     def active_days(self) -> tuple[str, ...]:
         if self.info.mode == "ALL":

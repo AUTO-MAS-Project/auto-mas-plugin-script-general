@@ -2,7 +2,7 @@ import type { PluginPanelChange, PluginPanelConfig } from '@auto-mas/host'
 
 // 宿主从写队列逐次回读，面板可能已在编辑下一项。每个字段只认最后一次提交，
 // 包括用户快速切换回同一值的情况。失焦前的修改留给离开页面时的检查点。
-export function createDraftSync(local: PluginPanelConfig, normalize: (write: () => void) => void) {
+export function createDraftSync(local: PluginPanelConfig) {
   const last: PluginPanelConfig = {}
   const pending = new Map<string, PluginPanelChange>()
 
@@ -33,7 +33,7 @@ export function createDraftSync(local: PluginPanelConfig, normalize: (write: () 
           fields[field] = incoming[field]
         }
         if (request) {
-          if (saved?.includes(request) && fields[field] === request.value) normalize(write)
+          if (saved?.includes(request) && fields[field] === request.value) write()
         } else if (!Object.hasOwn(previous, field) || fields[field] === previous[field]) {
           write()
         }

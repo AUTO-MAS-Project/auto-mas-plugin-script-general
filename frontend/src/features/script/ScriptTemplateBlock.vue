@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n'
 import { message, type FormInstance } from 'ant-design-vue'
 import { CloudUploadOutlined } from '@ant-design/icons-vue'
 import { AppModal } from '@auto-mas/ui'
-import type { ShareAuthState } from '@auto-mas/host'
 import { scriptRequest } from './scriptRequest'
 interface ShareRiskItem {
   field: string
@@ -16,14 +15,54 @@ const scriptId = props.panel.target.scriptId!
 const { t } = useI18n()
 
 const uploadFormRef = ref<FormInstance>()
-const {
-  error: shareError,
-  getShareAuthStatus,
-  startShareAuth,
-  pollShareAuth,
-  cancelShareAuth,
-  idle: IDLE_SHARE_AUTH,
-} = props.panel.shareAuthorization!
+interface ShareAuthState {
+  status: 'idle' | 'pending' | 'authorized' | 'denied' | 'expired'
+  username?: string
+  displayName?: string
+  verificationUri?: string
+  userCode?: string
+  interval?: number
+  message?: string
+}
+const IDLE_SHARE_AUTH: ShareAuthState = { status: 'idle' }
+const shareError = ref<string | null>(null)
+let starting: Promise<ShareAuthState | null> | undefined
+let pending = false
+let cancelling: Promise<ShareAuthState | null> | undefined
+
+async function authorization(action: 'status' | 'start' | 'poll' | 'cancel') {
+  try {
+    const status = await scriptRequest<ShareAuthState>(props.panel, 'POST', 'share/auth/' + action)
+    if (action === 'start' || status.status !== 'pending') pending = status.status === 'pending'
+    return status
+  } catch (error) {
+    shareError.value = error instanceof Error ? error.message : props.panel.t('panel.requestFailed')
+    return null
+  }
+}
+const getShareAuthStatus = () => authorization('status')
+const pollShareAuth = () => authorization('poll')
+async function startShareAuth() {
+  starting = authorization('start')
+  try {
+    return await starting
+  } finally {
+    starting = undefined
+  }
+}
+async function cancelShareAuth(explicit = false) {
+  // 离页可能早于发起授权的响应。面板仍有效时先等响应，再撤销等待。
+  if (starting) await starting
+  if (cancelling) return cancelling
+  if (!pending && !explicit) return null
+  pending = false
+  cancelling = authorization('cancel')
+  try {
+    return await cancelling
+  } finally {
+    cancelling = undefined
+  }
+}
 
 async function saveBeforeShare() {
   if (!props.panel.checkpoint || (await props.panel.checkpoint())) return true
@@ -35,7 +74,7 @@ async function templateRequest<T>(action: string, body: object): Promise<T | nul
   shareError.value = null
   try {
     if (!(await saveBeforeShare())) return null
-    return await scriptRequest<T>(props.panel, 'POST', 'template/' + action, body)
+    return await scriptRequest<T>(props.panel, 'POST', 'share/' + action, body)
   } catch (error) {
     shareError.value =
       error instanceof Error
@@ -142,10 +181,13 @@ const showUploadModal = async () => {
   if (!uploadForm.config_name) uploadForm.config_name = props.panel.scriptName?.value || ''
   // 开启新弹窗前完成上次撤销，避免迟到的撤销把新授权一并取消。
   try {
+    if (starting) await starting
+    if (cancelling) await cancelling
+    if (!currentDialog(dialog) || authorization !== authVersion) return
     const status = await getShareAuthStatus()
     if (!currentDialog(dialog) || authorization !== authVersion) return
     if (status) shareAuth.value = status
-    if (status?.status === 'pending') startSharePolling(status.interval, dialog, authorization)
+    if (status?.status === 'pending') startSharePolling(status.interval || 5, dialog, authorization)
     if (
       !(await refreshShareRisks(uploadForm.config_name, dialog)) &&
       currentDialog(dialog) &&
@@ -158,20 +200,23 @@ const showUploadModal = async () => {
   }
 }
 const closeUploadModal = async () => {
-  if (!dialogOpen) return
+  if (!dialogOpen) {
+    // 手动关闭后立即返回时，等同一次撤销完成，再由宿主终止面板请求。
+    await cancelShareAuth()
+    return
+  }
   dialogOpen = false
   uploadModalVisible.value = false
   dialogVersion++
   authVersion++
   riskVersion++
   stopSharePolling()
-  // 主动关窗时仍可撤销本面板的等待。离开页面时由宿主在挂载失效后收尾。
   await cancelShareAuth()
 }
 const handleUploadCancel = () => closeUploadModal()
 const openShareVerificationPage = () => {
   const uri = shareAuth.value.verificationUri
-  if (/^https?:\/\//i.test(uri)) {
+  if (uri && /^https?:\/\//i.test(uri)) {
     props.panel.openExternal(uri)
     return
   }
@@ -198,7 +243,7 @@ const handleStartShareAuth = async () => {
     }
     shareAuth.value = status
     openShareVerificationPage()
-    if (status.status === 'pending') startSharePolling(status.interval, dialog, authorization)
+    if (status.status === 'pending') startSharePolling(status.interval || 5, dialog, authorization)
   } finally {
     if (current()) shareAuthLoading.value = false
   }
@@ -207,7 +252,7 @@ const handleCancelShareAuth = async () => {
   const dialog = dialogVersion
   const authorization = ++authVersion
   stopSharePolling()
-  const status = await cancelShareAuth()
+  const status = await cancelShareAuth(true)
   if (currentDialog(dialog) && authorization === authVersion) {
     shareAuth.value = status ?? { ...IDLE_SHARE_AUTH }
     shareAuthLoading.value = false
@@ -283,8 +328,13 @@ const handleUpload = async () => {
     if (dialog === dialogVersion) uploadLoading.value = false
   }
 }
+const unregisterLeave = props.panel.registerBeforeLeave?.(async () => {
+  await closeUploadModal()
+  return true
+})
 onUnmounted(() => {
   alive = false
+  unregisterLeave?.()
   stopSharePolling()
 })
 </script>

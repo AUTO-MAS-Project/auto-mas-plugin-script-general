@@ -3,12 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Script } from 'node:vm'
 import * as vue from 'vue'
-import {
-  generalLogPathRelation,
-  generalPathLocation,
-  pathUtils,
-  pickGeneralLogFile,
-} from '../src/features/script/paths.ts'
+import { generalLogPathRelation, pathUtils } from '../src/features/script/paths.ts'
 
 const root = new URL('../../src/auto_mas_general_adapter/ui/', import.meta.url)
 const { pages, bindings } = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8'))
@@ -57,33 +52,11 @@ test('only moves log files inside the script root', () => {
   assert.equal(pathUtils.resolvePath('/Apps/New', 'logs/run.log'), '/Apps/New/logs/run.log')
 })
 
-test('only log selection can opt into a validated LocalAppData file', async () => {
-  const script = 'D:/Script'
-  const roaming = 'C:/Profile/Roaming'
-  const local = 'C:/Profile/Local/run.log'
-  const pick = (file, root = script) =>
-    pickGeneralLogFile(
-      {
-        selectFile: async () => (file ? [file] : []),
-        checkGeneralLocalLogFile: async path => path === local,
-      },
-      root,
-      roaming
-    )
-  for (const file of [script + '/run.log', roaming + '/run.log', local]) {
-    assert.deepEqual(await pick(file), { status: 'selected', path: file })
-  }
-  assert.equal(generalPathLocation(script, roaming, local), 'outside')
-  assert.equal((await pick('C:/Profile/LocalBackup/run.log')).status, 'outside-local')
-  assert.equal((await pick(local, '.')).status, 'missing-root')
-  assert.equal((await pick(null)).status, 'canceled')
-})
-
 import { createDraftSync } from '../src/features/script/draftSync.ts'
 
 test('an earlier save cannot revert a queued field or an uncommitted input', () => {
   const local = { script: { path: null, timeout: 0, args: '' } }
-  const sync = createDraftSync(local, write => write())
+  const sync = createDraftSync(local)
   sync.read({ script: { path: 'old', timeout: 20, args: '--original' } })
   const path = [{ group: 'script', field: 'path', value: 'new/' }]
   const timeout = [{ group: 'script', field: 'timeout', value: 0 }]
@@ -104,7 +77,7 @@ test('an earlier save cannot revert a queued field or an uncommitted input', () 
 
 test('only the latest request can apply a normalized value after toggling back', () => {
   const local = { script: { path: null } }
-  const sync = createDraftSync(local, write => write())
+  const sync = createDraftSync(local)
   sync.read({ script: { path: 'old' } })
   const change = value => [{ group: 'script', field: 'path', value }]
   const first = change('new/'),
@@ -122,7 +95,7 @@ test('only the latest request can apply a normalized value after toggling back',
   assert.deepEqual(sync.unsaved(), [])
 })
 
-import { createLogPreview } from '../src/features/script/logPreview.ts'
+import { readPreview } from '../src/features/script/logPreview.ts'
 
 test('portal styles do not require the editor root and each locale contains all panel keys', () => {
   const keys = new Set()
@@ -150,72 +123,38 @@ test('portal styles do not require the editor root and each locale contains all 
   }
 })
 
-test('preview waits for root and log saves and discards stale lines on a path edit', async () => {
-  const source = vue.reactive({ path: 'old.log', root: 'logs', format: '' })
-  const reads = []
-  const notices = []
-  const panel = {
-    notify: (level, reason) => notices.push([level, reason]),
-    t: key => key,
-    checkpoint: async () => true,
-  }
-  const result = { fileName: 'test.log', lines: ['one', '', 'two'], truncated: false }
-  let resolveRead
-  const desktop = {
-    previewLog: (...args) => {
-      reads.push(args)
-      return new Promise(resolve => {
-        resolveRead = () => resolve({ code: 200, data: result })
-      })
-    },
-  }
-  const scope = vue.effectScope()
-  const preview = createLogPreview(panel, desktop, () => ({ ...source }))
-  let current = true
-  scope.run(() =>
-    preview.onChange(() => {
-      current = false
-    })
-  )
-  try {
-    let finish
-    preview.track(
-      new Promise(resolve => {
-        finish = resolve
-      }),
-      'root'
-    )
-    const pending = preview.read('head', 100, () => current)
-    await vue.nextTick()
-    assert.deepEqual(reads, [])
-    finish(false)
-    assert.equal(await pending, undefined)
-    assert.equal(await preview.read('tail', 500, () => current), undefined)
-    assert.deepEqual(reads, [])
-    assert.equal(notices.at(-1)[1], 'panel.edit.previewSaveFailed')
-    preview.track(Promise.resolve(true), 'both')
-    const old = preview.read('tail', 500, () => current)
-    await new Promise(resolve => setImmediate(resolve))
-    assert.deepEqual(reads[0], ['tail', 500, ''])
-    source.path = 'new.log'
-    resolveRead()
-    assert.equal(await old, undefined)
-    source.format = null
-    current = true
-    panel.checkpoint = async () => {
-      preview.applyNormalizedPath(() => {
-        source.path = 'logs/new.log'
-      })
-      return true
+test('preview reads head or tail from a user-selected file without any host request', async () => {
+  const file = new Blob(['\uFEFF第一行\r\n\r\n第三行\r\n末行\r\n'])
+  assert.deepEqual((await readPreview(file, 'head', 3)).lines, ['第一行', '第三行'])
+  assert.deepEqual((await readPreview(file, 'tail', 2)).lines, ['第三行', '末行'])
+  assert.deepEqual((await readPreview(file, 'tail', -1)).lines, ['第一行', '', '第三行', '末行'])
+  const boundary = 'x'.repeat(512 * 1024)
+  assert.deepEqual((await readPreview(new Blob(['first\n', boundary]), 'tail', 1)).lines, [
+    boundary,
+  ])
+  assert.deepEqual((await readPreview(new Blob([boundary, '\nlast']), 'head', 1)).lines, [boundary])
+  const long = new Blob(['first\n', 'a'.repeat(600000), '\nlast'])
+  assert.deepEqual(await readPreview(long, 'tail', 500), { lines: ['last'], truncated: true })
+  assert.deepEqual(await readPreview(long, 'head', 100), { lines: ['first'], truncated: true })
+  await assert.rejects(readPreview(new Blob(['z'.repeat(600000)]), 'tail', 10), RangeError)
+  assert.equal((await readPreview(new Blob(['X\n'.repeat(5200)]), 'tail', -1)).lines.length, 5000)
+})
+
+test('zero and cleared line counts never select the entire log', async () => {
+  const file = new Blob(['first\nlast'])
+  for (const mode of ['head', 'tail']) {
+    for (const count of [0, null]) {
+      assert.deepEqual(await readPreview(file, mode, count), { lines: [], truncated: true })
     }
-    const next = preview.read('head', 100, () => current)
-    await new Promise(resolve => setImmediate(resolve))
-    assert.deepEqual(reads[1], ['head', 100, undefined])
-    resolveRead()
-    assert.deepEqual(await next, result)
-  } finally {
-    scope.stop()
+    assert.deepEqual((await readPreview(file, mode, -1)).lines, ['first', 'last'])
   }
+})
+
+test('mixed encodings only fall back for the affected lines', async () => {
+  const legacy = new Uint8Array([0xd6, 0xd0, 0xce, 0xc4]) // 中文，GB18030
+  const file = new Blob(['\uFEFF首行🌙\r\n', legacy, '\n末行\r', legacy, '\n'])
+  assert.deepEqual((await readPreview(file, 'head', 3)).lines, ['首行🌙', '中文', '末行'])
+  assert.deepEqual((await readPreview(file, 'tail', 3)).lines, ['中文', '末行', '中文'])
 })
 
 test('the script panel loads pre-rendered help separately with working anchors', () => {

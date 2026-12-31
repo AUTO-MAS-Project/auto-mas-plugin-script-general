@@ -3,17 +3,14 @@ import { useI18n } from 'vue-i18n'
 import { BugOutlined, FileTextOutlined } from '@ant-design/icons-vue'
 import { computed, reactive, watch } from 'vue'
 import { AppModal } from '@auto-mas/ui'
-import { useScriptPanel } from '../logPreview'
 import { useLogPatternDebug } from '../composables/useLogPatternDebug'
 import type { PushLogPattern } from '../composables/usePushLogPatterns'
 
 const { t } = useI18n()
-const { remote: isRemoteWeb } = useScriptPanel()
 
 const props = defineProps<{
   open: boolean
   pattern: PushLogPattern | null
-  logPath?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -90,15 +87,10 @@ const configPreview = computed(() => {
             <span class="debug-toolbar-hint">{{
               t('plugins.general_adapter.panel.edit.lines')
             }}</span>
-            <a-typography-text v-if="isRemoteWeb" type="secondary">
-              {{ t('bootstrap.comp.remoteDesktopOnly') }}
-            </a-typography-text>
             <a-button
-              v-else
               type="primary"
               size="small"
               :loading="debug.loadingLog"
-              :disabled="!logPath || logPath === '.'"
               @click="debug.loadLog"
             >
               {{ t('plugins.general_adapter.panel.edit.loadLog') }}

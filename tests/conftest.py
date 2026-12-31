@@ -45,6 +45,7 @@ def isolated_app_paths(tmp_path_factory, monkeypatch):
         "work_path": ".",
         "install_path": ".",
         "data_path": "data",
+        "backup_path": "backup",
         "config_path": "config",
         "debug_path": "debug",
         "history_path": "history",

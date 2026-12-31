@@ -3,9 +3,8 @@
 import asyncio
 from typing import Literal
 
-from auto_mas_core import Config, ScriptEntry
+from auto_mas_core import Config, config_manager
 from auto_mas_core.adapters.script import (
-    ExecutionSessionCheckContext,
     ScriptAdapterPlugin,
     ScriptTypeDecl,
 )
@@ -13,39 +12,12 @@ from auto_mas_core.adapters.script import (
 from .config import GeneralConfig, GeneralUserConfig, UniversalPlanConfig
 from .log_preview import preview_log
 from .manager import GeneralExpander
-from .panel_api import router
+from .panel_api import PanelRoutes, router
 from .sharing import general_share_service
 from .tools.restore_service import RESTORE_POOLS
 
 
-def check_session(config: ScriptEntry, context: ExecutionSessionCheckContext):
-    # 脚本和原生配置需要当前登录用户的文件权限。跨用户会话尚未提供文件交接。
-    if not isinstance(config, GeneralConfig):
-        return "unsupported_config"
-    script = config.script
-    if context.session.kind != "child_session" or not (
-        script.script_path and script.config_path and script.log_path
-    ):
-        return "unsupported_config"
-    # 分身只挂载客户端游戏，不能把缺失的模拟器句柄解释为无需启动游戏。
-    if config.game_options.enabled:
-        if config.game_options.type != "Client" or config.game.game_id == "-":
-            return "unsupported_config"
-        # 准入阶段尚无本轮账号清单，显式覆盖也必须能挂载到分身。
-        for binding in (config.game, *(user.game for user in config.users.values())):
-            if binding.game_id in ("-", "@parent"):
-                continue
-            target = Config.GameConfig.get(binding.game_id)
-            if (
-                binding.device_id == "-"
-                or target is None
-                or target.info.type != "client"
-            ):
-                return "unsupported_config"
-    return None
-
-
-class Plugin(ScriptAdapterPlugin):
+class Plugin(PanelRoutes, ScriptAdapterPlugin):
     api_router = router
     wants = (
         "obs.save_replay",
@@ -55,29 +27,50 @@ class Plugin(ScriptAdapterPlugin):
     provides_services = {
         "general.logs.v1.preview": "preview",
         "general.template.v1.import": "import_template",
+        "general.template.v1.inspect": "inspect_share",
+        "general.template.v1.upload": "upload_share",
+        "general.plan.v1.days": "plan_days",
     }
     script_type_key = "General"
     decl = ScriptTypeDecl(
         script_type=GeneralConfig,
-        creation_group="general",
         user_type=GeneralUserConfig,
         plan_type=UniversalPlanConfig,
         expander_class=GeneralExpander,
         restore_pools=tuple(RESTORE_POOLS),
         # 新账号直接使用原生配置，旧账号缺少来源字段时仍按独立配置迁移。
         new_user_defaults=lambda: {"info": {"mode": "native"}},
-        execution_session_check=check_session,
+        execution_session_check=None,
     )
 
     async def pre_enable(self) -> None:
-        builtin = Config.ScriptConfig.entry_types.get("GeneralConfig")
-        if builtin is not None and builtin.__module__.startswith("app."):
-            raise RuntimeError("当前 AUTO-MAS 仍内置通用脚本，请先更新宿主")
         refs = {"PlanConfig": Config.PlanConfig, "games": Config.GameConfig}
         GeneralConfig.related_config = refs
         GeneralUserConfig.related_config = refs
 
+    async def on_enable(self) -> None:
+        Config.PlanConfig.register_remove_guard(self._remove_plan)
+
+    async def _remove_plan(self, collection, uid, plan) -> None:
+        if not isinstance(plan, UniversalPlanConfig) or plan.info.script_id is None:
+            return
+        # 事务回滚时保留模板和账号进度。提交后原配置对象已失效。
+        directory = Config.data_path / str(plan.info.script_id) / "Plans" / str(uid)
+
+        @config_manager.on_commit
+        async def cleanup():
+            from auto_mas_core.utils import io
+
+            if uid in collection:
+                return
+            # 任一层被替换成链接或联接点时，不沿它清理脚本目录外的文件。
+            for path in (directory.parent.parent, directory.parent, directory):
+                if path.is_symlink() or path.is_junction():
+                    return
+            await asyncio.to_thread(io.force_rmtree, directory)
+
     async def on_disable(self) -> None:
+        Config.PlanConfig.unregister_remove_guard(self._remove_plan)
         GeneralConfig.related_config = {}
         GeneralUserConfig.related_config = {}
 
@@ -109,3 +102,21 @@ class Plugin(ScriptAdapterPlugin):
         await general_share_service.import_script_from_share(
             script_id, config_key, version_no
         )
+
+    async def inspect_share(
+        self, script_id: str, config_name: str
+    ) -> list[dict[str, str]]:
+        _, risks = general_share_service.build_share_config(script_id, config_name)
+        return risks
+
+    async def upload_share(
+        self, script_id: str, config_name: str, description: str, acknowledged: bool
+    ) -> None:
+        await general_share_service.upload_script_to_share(
+            script_id, config_name, description, acknowledged
+        )
+
+    async def plan_days(self, plan_id: str) -> list[str]:
+        from .universal_plan import configured_days
+
+        return configured_days(plan_id)

@@ -16,13 +16,10 @@
 import asyncio
 import shlex
 import shutil
-from uuid import UUID
 
-from auto_mas_core import Config
 from auto_mas_core.adapters.script import (
     ScriptConfigWorker,
     ScriptViewWorker,
-    send_task_notice,
 )
 from auto_mas_core.host.task_proxy_helpers import (
     CONFIG_BASE_NATIVE,
@@ -31,10 +28,8 @@ from auto_mas_core.host.task_proxy_helpers import (
 )
 from auto_mas_core.utils import ProcessManager, get_logger
 
-from .config import UniversalPlanConfig
 from .launch import launch_script, stop_previous_script
-from .tools.backup_archive import data_root, mas_config_dir
-from .universal_plan import plan_directory, save_plan_config
+from .tools.backup_archive import mas_config_dir
 
 logger = get_logger("通用脚本设置")
 
@@ -62,46 +57,13 @@ class ScriptConfigTask(ScriptConfigWorker):
         )
         self.use_mas_config = self.config_base != CONFIG_BASE_NATIVE
         self.launched = False
-        self._plan: UniversalPlanConfig | None = None
-        self._plan_ticket = None
-
-    async def _config_directory(self):
-        params = self.user_info.info.params
-        if "plan_id" not in params and "plan_day" not in params:
-            return mas_config_dir(self.script_info.script_id, self.user_info.user_id)
-
-        # 编辑使用托管级的原生配置会话。账号、查看模式和越权托管都不能指定日期模板。
-        key, day = params.get("plan_id"), params.get("plan_day")
-        if (
-            self.task_info.view_only
-            or self.user_info.info.user_id != "default"
-            or not isinstance(key, str)
-            or not isinstance(day, str)
-        ):
-            raise ValueError("无效的计划配置会话")
-        plan = Config.PlanConfig.get(UUID(key))
-        if (
-            not isinstance(plan, UniversalPlanConfig)
-            or plan.info.script_id != self.script_config.uid
-        ):
-            raise ValueError("通用脚本计划表不属于当前脚本")
-        self._plan = plan
-        self._plan_ticket = await plan.lock_x()
-        if (
-            Config.PlanConfig.get(plan.uid) is not plan
-            or plan.deleted
-            or day not in plan.active_days()
-        ):
-            raise ValueError("所选计划或日期已失效")
-        return plan_directory(
-            data_path=data_root(),
-            plan=plan,
-            script_id=self.script_info.script_id,
-            day=day,
-        )
 
     async def prepare(self):
-        self.mas_dir = await self._config_directory()
+        if {"plan_id", "plan_day"} & self.user_info.info.params.keys():
+            raise ValueError("暂不支持按日编辑通用计划配置")
+        self.mas_dir = mas_config_dir(
+            self.script_info.script_id, self.user_info.user_id
+        )
 
         self.general_process_manager = ProcessManager()
         self.wait_event = asyncio.Event()
@@ -179,7 +141,7 @@ class ScriptConfigTask(ScriptConfigWorker):
         # 下发前归档 MAS 配置到账号池（下发源，会话保存会覆盖它；指纹去重，
         # 失败不阻断会话）。General 的 ConfigFile 恒按账号，无 owner 解耦；
         # 查看会话的 ConfigFile 即刚恢复的备份，无需再归档
-        if self._plan is None and not self.task_info.view_only:
+        if not self.task_info.view_only:
             from .tools.backup_archive import archive_mas_runtime_backup
 
             archive_mas_runtime_backup(
@@ -197,14 +159,6 @@ class ScriptConfigTask(ScriptConfigWorker):
         )
 
     async def finish(self):
-        try:
-            await self._finish_session()
-        finally:
-            if self._plan is not None and self._plan_ticket is not None:
-                await self._plan.unlock(self._plan_ticket)
-                self._plan_ticket = None
-
-    async def _finish_session(self):
         if not self.launched:
             if self.error is None:
                 await self.cur_user_item.set_state(status="已取消")
@@ -224,14 +178,6 @@ class ScriptConfigTask(ScriptConfigWorker):
         await self.cur_user_item.set_state(status="完成")
 
     def _save_config(self):
-        if self._plan is not None:
-            # 先完整复制再换入，第三方脚本退出失败或原文件消失时保留上次模板。
-            save_plan_config(
-                source=self.script_config_path,
-                destination=self.mas_dir,
-                mode=self.script_config.script.config_path_mode,
-            )
-            return
         if not self.use_mas_config:
             logger.info("脚本原生来源配置：跳过回写独立配置")
             return
@@ -269,9 +215,7 @@ class ScriptConfigTask(ScriptConfigWorker):
     async def on_crash(self, e: Exception):
         await self.cur_user_item.set_state(status="异常")
         logger.opt(exception=True).warning(f"脚本设置任务出现异常: {e}")
-        await send_task_notice(
-            self.task_info, level="error", message=f"脚本设置任务出现异常: {e}"
-        )
+        await self.script_info.append_log(f"\n脚本设置任务出现异常: {e}")
 
 
 class ScriptViewTask(ScriptConfigTask, ScriptViewWorker):

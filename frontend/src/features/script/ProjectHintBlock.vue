@@ -36,7 +36,6 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { message } from 'ant-design-vue'
 import { ExportOutlined } from '@ant-design/icons-vue'
-import { useScriptNavigation, scriptDesktop } from '@auto-mas/host'
 import { scriptRequest } from './scriptRequest'
 
 interface MfwProjectHint {
@@ -49,8 +48,6 @@ interface MfwProjectHint {
 const props = defineProps<{ panel: PluginPanelContext }>()
 
 const { t } = useI18n()
-const { openSetup } = useScriptNavigation()
-const desktop = scriptDesktop(props.panel)
 const hint = ref<MfwProjectHint | null>(null)
 const converting = ref(false)
 let latest = 0
@@ -65,7 +62,7 @@ const cancel = () => {
 const detect = async (path: string, saving: Promise<boolean>) => {
   cancel()
   const mine = latest
-  if (!path || desktop.remote) return
+  if (!path) return
   try {
     if (!(await saving) || !alive || mine !== latest) return
     if (props.panel.checkpoint && !(await props.panel.checkpoint())) return
@@ -91,13 +88,13 @@ const convert = async () => {
   if (!current || converting.value) return
   converting.value = true
   try {
-    const { scriptId } = await scriptRequest<{ scriptId: string }>(props.panel, 'POST', 'project', {
+    await scriptRequest(props.panel, 'POST', 'project', {
       projectPath: current.projectPath,
     })
     if (!alive) return
-    message.success(t('plugins.general_adapter.panel.edit.mfwHintConverted'))
+    props.panel.notify('success', t('plugins.general_adapter.panel.edit.mfwHintConverted'))
     hint.value = null
-    openSetup('MaaFW', scriptId)
+    props.panel.back()
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     if (alive)

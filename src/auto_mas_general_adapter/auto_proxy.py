@@ -30,12 +30,8 @@ from auto_mas_core.adapters.script import (
     begin_attempt,
     operation,
     point,
-    send_task_notice,
 )
 from auto_mas_core.host.core_history import HistorySaveError, aggregate_data
-from auto_mas_core.host.core_notify_task_content import (
-    build_script_statistics_payload as build_script_statistics_payload,
-)
 from auto_mas_core.host.models_notification import LocalNotice
 from auto_mas_core.host.models_schema import (
     HistoryAggregationItem,
@@ -55,7 +51,7 @@ from auto_mas_core.host.utils_common_process_manager import (
     has_process_window,
     wait_process_window_ready,
 )
-from auto_mas_core.notify import Notify, read_notification_text
+from auto_mas_core.notify import Notify
 from auto_mas_core.utils import (
     LOG_TYPE_NORMAL,
     UTC4,
@@ -74,9 +70,10 @@ from auto_mas_core.utils import (
 from auto_mas_core.utils import io as _utils_io
 
 from .launch import launch_script, stop_previous_script
+from .localization import statistics_payload
 from .log_locator import LogLocator
 from .log_protocol import parse_marker
-from .tools.backup_archive import data_root, mas_config_dir
+from .tools.backup_archive import mas_config_dir
 from .universal_plan import plan_directory, save_plan_config
 
 logger = get_logger("通用脚本自动代理")
@@ -119,6 +116,16 @@ async def _failure_replay() -> HistoryAttachmentInput | None:
     return None
 
 
+async def _record_history(record: HistoryWrite) -> None:
+    try:
+        await History.record(record)
+    except HistorySaveError as error:
+        state = "记录已保存，部分内容归档失败" if error.record_saved else "记录未保存"
+        logger.warning(f"历史{state}：{error}")
+    except Exception as error:
+        logger.warning(f"历史保存失败：{error}")
+
+
 class AutoProxyTask(AutoProxyWorker):
     """自动代理模式"""
 
@@ -126,6 +133,7 @@ class AutoProxyTask(AutoProxyWorker):
         super().__init__(expander, user, config, device=device)
         self.script_config = expander.script_config
         self.cur_user_item = user
+        self.cur_user_log = None
         self.cur_user_uid = uuid.UUID(user.user_id)
         self.cur_user_config = config
         self.game_manager = None
@@ -152,10 +160,8 @@ class AutoProxyTask(AutoProxyWorker):
         )
         if self.use_url:
             self.game_manager = ClientProcess()
-        elif game.enabled and binding != "-":
-            # “-”明确解绑。继承与账号覆盖都只能使用 L3 实际持有的设备。
-            if self.device is None:
-                raise ValueError("未取得游戏设备，请检查游戏与设备绑定")
+        elif game.enabled and binding != "-" and self.device is not None:
+            # 只使用派发层交接的设备。空句柄是否影响本账号，等计划与次数检查后再判断。
             self.game_manager = self.emulator
             if self.game_manager is None:
                 self.game_path = client_executable_path(
@@ -179,11 +185,11 @@ class AutoProxyTask(AutoProxyWorker):
             if Config.PlanConfig.get(plan_id) is not plan or plan.deleted:
                 raise ValueError("通用计划已删除或替换")
             self.plan_template_dir = plan_directory(
-                data_path=data_root(), plan=plan, script_id=script_id
+                data_path=Config.data_path, plan=plan, script_id=script_id
             )
             # 重试跨过换日时间也要使用本账号开始时选中的模板与副本。
             self.mas_config_dir = plan_directory(
-                data_path=data_root(),
+                data_path=Config.data_path,
                 plan=plan,
                 script_id=script_id,
                 day=self.plan_template_dir.parent.name,
@@ -228,6 +234,19 @@ class AutoProxyTask(AutoProxyWorker):
         ):
             await self.cur_user_item.set_state(status="跳过")
             return "今日代理次数已达上限, 跳过该账号"
+
+        binding = self.cur_user_config.game
+        if binding.game_id == "@parent":
+            binding = self.script_config.game
+        if (
+            self.script_config.game_options.enabled
+            and not self.use_url
+            and binding.game_id != "-"
+            and binding.device_id != "-"
+            and self.device is None
+        ):
+            await self.cur_user_item.set_state(status="异常")
+            return "账号绑定的设备已失效，请恢复设备或重新选择"
 
         if (
             self.plan_template_dir is None
@@ -382,13 +401,7 @@ class AutoProxyTask(AutoProxyWorker):
 
         self.check_result = await self._check_account()
         if self.check_result != "Pass":
-            if self.cur_user_item.status == "异常":
-                await send_task_notice(
-                    self.task_info,
-                    level="error",
-                    message=f"账号 {self.cur_user_item.name} 检查未通过: {self.check_result}",
-                )
-            elif self.cur_user_item.status == "跳过":
+            if self.cur_user_item.status in ("异常", "跳过"):
                 reason = self.check_result
                 await self.cur_user_item.add_log_record(
                     datetime.now().astimezone(),
@@ -396,7 +409,6 @@ class AutoProxyTask(AutoProxyWorker):
                 )
                 line = f"{self.script_info.name} - {self.cur_user_item.name}: {reason}"
                 await push_dispatch_log(self.script_info, line)
-                await self.send_notice(level="info", message=line)
             return
 
         await self._prepare_attempts()
@@ -416,9 +428,8 @@ class AutoProxyTask(AutoProxyWorker):
             )
             self.log_start_time = datetime.now().astimezone()
             self.log_start_at = time.monotonic()
-            self.cur_user_log = LogRecord()
             self.cur_user_log = await self.cur_user_item.add_log_record(
-                self.log_start_time, self.cur_user_log
+                self.log_start_time, LogRecord()
             )
             # 重置推送日志采集状态：每次重试只保留当次尝试采集的进程信息
             self.push_log_buffer.clear()
@@ -561,9 +572,13 @@ class AutoProxyTask(AutoProxyWorker):
                     "检测到通用脚本进程完成代理任务\n正在等待相关程序结束"
                 )
 
+                # 成功日志可能早于脚本自己的退出游戏和保存配置。
+                if self._log_result_key == "success":
+                    for _ in range(10):
+                        if not await self.general_process_manager.is_running():
+                            break
+                        await asyncio.sleep(1)
                 await self.kill_managed_process()
-
-                await asyncio.sleep(10)
 
                 # 回写 MAS 配置副本
                 if self.script_config.script.update_config_mode in (
@@ -611,14 +626,13 @@ class AutoProxyTask(AutoProxyWorker):
 
         if e is None:
             logger.warning(f"账号: {self.cur_user_uid} - {error_message}")
-            await send_task_notice(self.task_info, level="error", message=error_message)
         else:
             logger.opt(exception=True).warning(
                 f"账号: {self.cur_user_uid} - {error_message}: {e}"
             )
-            await send_task_notice(
-                self.task_info, level="error", message=f"{error_message}: {e}"
-            )
+        await self.script_info.append_log(
+            f"\n{self.cur_user_item.name}: {error_message}"
+        )
         await self.cur_user_log.set_state(content=[f"{error_message}, 无日志记录"])
         await self.cur_user_log.set_state(status=error_message)
 
@@ -864,8 +878,22 @@ class AutoProxyTask(AutoProxyWorker):
             await asyncio.sleep(0)
 
     async def _save_result(self):
-
         if self.check_result != "Pass":
+            # 准备或预检失败还没有执行轮次，只记一次原因，不采集回放或结算代理次数。
+            if self.cur_user_item.status == "异常":
+                reason = (
+                    str(self.error) if self.error is not None else self.check_result
+                )
+                await _record_history(
+                    HistoryWrite(
+                        time=datetime.now(UTC4),
+                        username=self.cur_user_item.name,
+                        script_name=self.script_info.name,
+                        status="error",
+                        message=reason,
+                        logs=reason,
+                    )
+                )
             return
 
         async with asyncio.TaskGroup() as tasks:
@@ -965,17 +993,7 @@ class AutoProxyTask(AutoProxyWorker):
             if attachment is not None and history_records[-1].status == "error":
                 history_records[-1].attachments.append(attachment)
         for record in history_records:
-            try:
-                await History.record(record)
-            except HistorySaveError as error:
-                state = (
-                    "记录已保存，部分内容归档失败"
-                    if error.record_saved
-                    else "记录未保存"
-                )
-                logger.warning(f"历史{state}：{error}")
-            except Exception as error:
-                logger.warning(f"历史保存失败：{error}")
+            await _record_history(record)
 
         if self.run_complete:
             await Notify.send_notice(
@@ -997,40 +1015,32 @@ class AutoProxyTask(AutoProxyWorker):
         statistics["user_info"] = self.cur_user_item.name
         statistics["start_time"] = self.user_start_time.strftime("%Y-%m-%d %H:%M:%S")
         statistics["end_time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        statistics["user_result"] = (
-            "代理任务全部完成" if self.run_complete else self.cur_user_item.result
-        )
-
-        # 判断是否成功
-        success_symbol = "√" if self.run_complete else "X"
+        if not self.run_complete:
+            statistics["user_result"] = self.cur_user_item.result
 
         try:
-            text = await asyncio.to_thread(read_notification_text)
-            timestamp = datetime.now().strftime("%m-%d")
-            title = text.stats_title.format(account=self.cur_user_item.name)
+            payload = await asyncio.to_thread(
+                statistics_payload, statistics, self.run_complete
+            )
             await Notify.push_statistics_report(
-                payload=build_script_statistics_payload(
-                    title=f"{timestamp} |{success_symbol}|  {title}",
-                    message=statistics,
-                    result_label=text.stats_result,
-                    text=text,
-                    text_result=text.stats_done if self.run_complete else None,
-                ),
+                payload=payload,
                 user_config=self.cur_user_config,
                 task_info=self.task_info,
             )
         except Exception as e:
             logger.opt(exception=True).warning(f"推送通知时出现异常: {e}")
-            await send_task_notice(
-                self.task_info, level="error", message=f"推送通知时出现异常: {e}"
-            )
+            await self.script_info.append_log(f"\n推送通知时出现异常: {e}")
 
-    async def on_crash(self, e: Exception):
-        await self.cur_user_item.set_state(status="异常")
-        logger.opt(exception=True).warning(f"自动代理任务出现异常: {e}")
-        await send_task_notice(
-            self.task_info, level="error", message=f"自动代理任务出现异常: {e}"
-        )
+    async def on_crash(self, e: BaseException):
+        if self.cur_user_log is None:
+            await super().on_crash(e)
+        else:
+            # 已经为本轮尝试建了日志，追加原因，避免同一次启动失败写出两条历史。
+            await self.cur_user_item.set_state(status="异常")
+            await self.cur_user_log.set_state(status=str(e))
+            await self.cur_user_log.append_content(str(e))
+            logger.opt(exception=True).warning(f"自动代理任务出现异常: {e}")
+        await self.script_info.append_log(f"\n自动代理任务出现异常: {e}")
 
     @property
     def keep_native_changes(self):
@@ -1050,9 +1060,6 @@ class AutoProxyTask(AutoProxyWorker):
         finally:
             if self._ticket is not None:
                 await self._plan.unlock(self._ticket)
-
-    async def send_notice(self, *, level, message):
-        await send_task_notice(self.task_info, level=level, message=message)
 
     @property
     def run_timeout_seconds(self) -> float:
