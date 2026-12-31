@@ -7,6 +7,8 @@ import pytest_asyncio
 from app.config import ConfigCollection, config_manager
 from app.core.history import HistoryStore
 from app.models.task import TaskMode
+from app.plugin.base.emulator import EmulatorControl
+from app.plugin.base.game import DeviceHandle
 from app.utils import UTC4
 
 from auto_mas_general_adapter import auto_proxy as AutoProxy
@@ -235,23 +237,136 @@ async def test_plan_retry_and_next_account_read_their_own_config(
     ).read_text() == "native edited"
 
 
-@pytest.mark.asyncio
-async def test_missing_plan_day_explains_skip_in_account_report(
-    scheduler, plan, tmp_path
+async def only_error_record(start):
+    days = await AutoProxy.History.search(
+        start_date=start, end_date=datetime.now(UTC4).date(), mode="DAILY"
+    )
+    (record,) = [
+        item
+        for day in days.values()
+        for bucket in day.values()
+        for item in bucket.index
+    ]
+    detail = await AutoProxy.History.get_detail(record_id=record.id)
+    assert detail.status == "error" and not detail.attachments
+    return detail
+
+
+@pytest.mark.parametrize("inherit", [False, True])
+async def test_removed_device_only_fails_accounts_that_need_it(
+    scheduler, plan, tmp_path, monkeypatch, inherit
+):
+    from app.core import Config
+    from app.models.config.game import GameDeviceEntry, GameEntry
+
+    _, scripts, _, sid = scheduler
+    script = scripts[sid]
+    first, second = script.users.values()
+    games = ConfigCollection.build([GameEntry])
+    monkeypatch.setitem(config_manager._collections, "games", games)
+    monkeypatch.setattr(Config, "GameConfig", games)
+    await games.activate()
+    gid = games.add(GameEntry)
+    await games.commit()
+    devices = games[gid].devices
+    removed = devices.add(GameDeviceEntry)
+    kept = devices.add(GameDeviceEntry, payload={"info": {"index": "1"}})
+    await devices.commit()
+    (tmp_path / "script.py").touch()
+    script.script.script_path = tmp_path / "script.py"
+    script.script.config_path = tmp_path / "settings.ini"
+    script.script.log_path = tmp_path / "script.log"
+    script.game_options.enabled = True
+    script.game_options.type = "Emulator"
+    script.game.game_id = gid
+    script.game.device_id = removed if inherit else kept
+    script.run.proxy_times_limit = 1
+    await script.commit()
+    first.game.game_id = "@parent" if inherit else gid
+    if not inherit:
+        first.game.device_id = removed
+    await first.commit()
+    second.game.game_id = gid
+    second.game.device_id = kept
+    await second.commit()
+    devices.remove(removed)
+    await devices.commit()
+
+    async def worker_for(account, *, queued=False, device=None):
+        root, info, user = await create_runtime_tree(
+            script_id=str(sid), user_id=str(account.uid)
+        )
+        if queued:
+            info._run_days = (root._schedule_day,)
+        expander = GeneralExpander(info, script)
+        assert await expander.check() is None
+        # 设备已移除时，宿主把空句柄交给账号执行器。
+        return AutoProxy.AutoProxyTask(expander, user, account, device=device)
+
+    start = datetime.now(UTC4).date()
+    missing_day = await worker_for(first)
+    await missing_day.run()
+    assert missing_day.user_info.status == "跳过"
+    assert "计划表尚未配置" in missing_day.user_info.result
+    assert first.data.proxy_times == 0 and not plan.is_locked
+
+    first.info.plan_id = "-"
+    first.data.last_proxy_date = datetime.now(UTC4)
+    first.data.proxy_times = 1
+    await first.commit()
+    limited = await worker_for(first, queued=True)
+    await limited.run()
+    assert limited.user_info.status == "跳过" and "上限" in limited.user_info.result
+
+    manual = await worker_for(first)
+    await manual.run()
+    assert manual.user_info.status == "异常"
+    assert "设备已失效" in manual.user_info.result
+    assert len(manual.user_info.logs) == 1
+
+    # 第二个账号绑定的设备仍然可用。
+    handle = DeviceHandle(
+        control=Mock(spec=EmulatorControl), ticket=Mock(), device_uid=kept
+    )
+    following = await worker_for(second, device=handle)
+    await following.prepare()
+    assert await following._check_account() == "Pass"
+    assert following.game_manager.device_uid == str(kept)
+    detail = await only_error_record(start)
+    assert detail.username == manual.user_info.name
+    assert "设备已失效" in detail.message and detail.message in detail.log_content
+
+
+@pytest.mark.parametrize("reason", ["ConfigPath未配置", "脚本启动失败"])
+async def test_crash_keeps_reason_and_one_history_record(
+    scheduler, plan, reason, tmp_path, monkeypatch
 ):
     _, scripts, _, sid = scheduler
     script = scripts[sid]
-    first = next(iter(script.users.values()))
-    script.script.config_path = tmp_path / "settings.ini"
-    await script.commit()
-    root, info, user = await create_runtime_tree(
-        script_id=str(sid), user_id=str(first.uid)
+    _, account = script.users.values()
+    if reason == "脚本启动失败":
+        account.info.mode = "native"
+        await account.commit()
+        exe = tmp_path / "script.exe"
+        exe.touch()
+        script.script.script_path = exe
+        script.script.config_path = tmp_path / "settings.ini"
+        script.script.log_path = tmp_path / "script.log"
+        await script.commit()
+        monkeypatch.setattr(
+            AutoProxy, "launch_script", AsyncMock(side_effect=RuntimeError(reason))
+        )
+        monkeypatch.setattr(AutoProxy, "stop_previous_script", AsyncMock())
+        monkeypatch.setattr(AutoProxy, "Notify", AsyncMock())
+    _, info, user = await create_runtime_tree(
+        script_id=str(sid), user_id=str(account.uid)
     )
-    await info.set_current_index(0)
-    await AutoProxy.AutoProxyTask(GeneralExpander(info, script), user, first).run()
-    assert user.status == "跳过"
-    assert "计划表尚未配置" in user.result
-    assert first.data.proxy_times == 0
+    start = datetime.now(UTC4).date()
+    await AutoProxy.AutoProxyTask(GeneralExpander(info, script), user, account).run()
+    assert user.status == "异常" and reason in user.result
+    assert len(user.logs) == 1
+    detail = await only_error_record(start)
+    assert reason in detail.message and reason in detail.log_content
 
 
 @pytest.mark.asyncio
@@ -413,8 +528,6 @@ async def test_general_account_uses_subscribed_emulator(
 ):
     from app.core import Config, GameManager
     from app.models.config.game import GameDeviceEntry, GameEntry
-    from app.plugin.base.emulator import EmulatorControl
-    from app.plugin.base.game import DeviceHandle
 
     _, scripts, _, sid = scheduler
     script = scripts[sid]
@@ -443,14 +556,22 @@ async def test_general_account_uses_subscribed_emulator(
     assert account.game.game_id == "-"
     await unbound.prepare()
     assert unbound.game_manager is None and unbound.game_path is None
+    assert await unbound._check_account() == "Pass"
+
+    # 托管已选游戏但尚未指定设备，继承空句柄也不等于设备曾经存在又失效。
+    script.game.device_id = "-"
+    await script.commit()
+    account.game.game_id = "@parent"
+    await account.commit()
+    pending = AutoProxy.AutoProxyTask(GeneralExpander(row, script), user, account)
+    await pending.prepare()
+    assert await pending._check_account() == "Pass"
+    script.game.device_id = owner_device
+    await script.commit()
 
     account.game.game_id = target
     account.game.device_id = uid
     await account.commit()
-    with pytest.raises(ValueError, match="未取得游戏设备"):
-        await AutoProxy.AutoProxyTask(
-            GeneralExpander(row, script), user, account
-        ).prepare()
     control = Mock(spec=EmulatorControl)
     control.config = games[target]
     control.resolve_device = Mock(return_value=Mock(emulator_type="test"))

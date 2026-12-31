@@ -15,7 +15,9 @@ export function useScriptPanel() {
 }
 
 // 仅从用户在浏览器里选中的文件读取一个窗口。预览不发送路径、文件或内容。
-export async function readPreview(file: Blob, mode: Mode, count: number) {
+export async function readPreview(file: Blob, mode: Mode, count: number | null) {
+  const limit = count === -1 ? maxLines : Math.min(Math.trunc(count ?? 0), maxLines)
+  if (!(limit > 0)) return { lines: [], truncated: file.size > 0 }
   const tail = mode === 'tail'
   // 额外检查相邻的一个换行字节，以免窗口恰好落在完整行边界时丢掉该行。
   const start = tail ? Math.max(0, file.size - maxBytes - 1) : 0
@@ -39,7 +41,6 @@ export async function readPreview(file: Blob, mode: Mode, count: number) {
   }
   if (starts.at(-1) === window.length) starts.pop()
 
-  const limit = count > 0 ? Math.min(Math.trunc(count), maxLines) : maxLines
   const utf8 = new TextDecoder('utf-8', { fatal: true })
   const gb18030 = new TextDecoder('gb18030')
   const rows: string[] = []
@@ -70,7 +71,7 @@ export function useScriptLogPreview(mode: Mode, apply: (rows: string[]) => void)
     generation++
   })
 
-  function load(lines: number) {
+  function load(lines: number | null) {
     const id = ++generation
     const input = document.createElement('input')
     input.type = 'file'

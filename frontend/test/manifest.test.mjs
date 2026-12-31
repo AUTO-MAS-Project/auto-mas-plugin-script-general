@@ -140,6 +140,16 @@ test('preview reads head or tail from a user-selected file without any host requ
   assert.equal((await readPreview(new Blob(['X\n'.repeat(5200)]), 'tail', -1)).lines.length, 5000)
 })
 
+test('zero and cleared line counts never select the entire log', async () => {
+  const file = new Blob(['first\nlast'])
+  for (const mode of ['head', 'tail']) {
+    for (const count of [0, null]) {
+      assert.deepEqual(await readPreview(file, mode, count), { lines: [], truncated: true })
+    }
+    assert.deepEqual((await readPreview(file, mode, -1)).lines, ['first', 'last'])
+  }
+})
+
 test('mixed encodings only fall back for the affected lines', async () => {
   const legacy = new Uint8Array([0xd6, 0xd0, 0xce, 0xc4]) // 中文，GB18030
   const file = new Blob(['\uFEFF首行🌙\r\n', legacy, '\n末行\r', legacy, '\n'])

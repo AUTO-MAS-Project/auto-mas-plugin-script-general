@@ -19,7 +19,7 @@ export function useLogPatternDebug() {
   const compileError = ref<string | null>(null)
   const running = ref(false)
   const onlyHit = ref(false)
-  const logLines = ref(500)
+  const logLines = ref<number | null>(500)
   const currentPattern = ref<PushLogPattern | null>(null)
 
   const hitCount = computed(() => results.value.filter(r => r.hit).length)

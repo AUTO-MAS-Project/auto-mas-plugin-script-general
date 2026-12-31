@@ -113,13 +113,18 @@ async def test_parent_option_and_save_share_inheritance_validation(binding_host)
     client, script, account, games = binding_host
     options = await binding_options(client, script, account)
     inherited = next(item for item in options["data"] if item["value"] == "@parent")
-    assert "托管未选择游戏" in inherited["disabledReason"]
     body = {"scriptId": str(script.uid), "userId": str(account.uid)}
-    rejected = await client.post(
+    pending = await client.post(
         "/api/scripts/user/update",
         json={**body, "data": {"game": {"game_id": "@parent"}}},
     )
-    assert rejected.json()["code"] != 200
+    # 新宿主允许先保存继承，已发布的旧 SDK 仍要求托管先选择游戏。
+    if inherited["disabledReason"] is None:
+        assert pending.json()["code"] == 200
+        assert account.game.game_id == "@parent"
+    else:
+        assert "托管未选择游戏" in inherited["disabledReason"]
+        assert pending.json()["code"] != 200
     script.game.game_id = games[0].uid
     await script.commit()
     inherited = next(
