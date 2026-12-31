@@ -1,16 +1,19 @@
 """插件面板私有动作。配置字段的编辑和保存仍由宿主处理。"""
 
+import asyncio
+import os
+import sys
 from pathlib import Path
 from typing import Any, Literal, Optional
 from uuid import UUID
 
-from auto_mas_core import Config
-from auto_mas_core.host.services import ConfigCenterError
+from auto_mas_core import Config, plugin_route
+from auto_mas_core.host.services import ConfigCenter, ConfigCenterError
 from auto_mas_core.host.utils import is_remote_request
-from auto_mas_core.utils import debug_pattern_isolated, get_logger
+from auto_mas_core.utils import debug_pattern, get_logger
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .config import GeneralConfig, GeneralUserConfig, UniversalPlanConfig
 from .sharing import general_share_service
@@ -96,30 +99,6 @@ class TemplateUpload(TemplateName):
     acknowledged: bool = False
 
 
-@router.post("/script/{script_id}/template/inspect")
-async def inspect_template(
-    request: Request, script_id: UUID, body: TemplateName
-) -> dict:
-    _script(request, script_id)
-    _, risks = general_share_service.build_share_config(str(script_id), body.configName)
-    return {"risks": risks}
-
-
-@router.post("/script/{script_id}/template/upload")
-async def upload_template(
-    request: Request, script_id: UUID, body: TemplateUpload
-) -> dict:
-    if _script(request, script_id).is_locked:
-        raise HTTPException(409, "脚本正在运行，无法上传配置")
-    try:
-        await general_share_service.upload_script_to_share(
-            str(script_id), body.configName, body.description, body.acknowledged
-        )
-    except ConfigCenterError as exc:
-        raise HTTPException(400, str(exc)) from exc
-    return {"ok": True}
-
-
 class PushLogPattern(BaseModel):
     """推送日志采集模式配置（split/regex/multiline 三种模式按 type 区分，各模式使用对应字段）"""
 
@@ -177,26 +156,164 @@ async def log_pattern_help(
     )
 
 
-@router.post("/script/{script_id}/debug-pattern")
-async def debug_log_pattern(
-    request: Request, script_id: UUID, body: PatternDebugIn
-) -> dict:
-    _script(request, script_id)
+class PathSelection(BaseModel):
+    field: Literal["script_path", "config_path", "log_path", "track_process_exe"]
+    path: str = Field(min_length=1, max_length=32767)
+
+
+def validate_path(script: GeneralConfig, selection: PathSelection) -> str:
+    root = script.info.root_path
+    if not root or str(root) == ".":
+        return "missing-root"
+    target = Path(selection.path)
+    if (
+        not target.is_absolute()
+        or ".." in target.parts
+        or any(part.lower().endswith(".lnk") for part in target.parts)
+    ):
+        return "outside"
+    roots = [root]
+    if roaming := os.environ.get("APPDATA"):
+        roots.append(Path(roaming))
+    if selection.field == "log_path" and (local := os.environ.get("LOCALAPPDATA")):
+        roots.append(Path(local))
+    # 脚本本身可能也安装在 AppData。先锁定所选根，再解析链接，
+    # 不允许跨出托管目录后从更宽的根目录重新获得授权。
+    base = next(
+        (path for path in roots if path.is_absolute() and path in target.parents), None
+    )
+    if base is None:
+        return "outside"
     try:
-        error, multiline, rows = await debug_pattern_isolated(
-            body.pattern.model_dump(exclude_none=True), body.logText
+        real = target.resolve(strict=True)
+        if (
+            real.suffix.lower() == ".lnk"
+            or base.resolve(strict=True) not in real.parents
+        ):
+            return "outside"
+        folder = (
+            selection.field == "config_path"
+            and script.script.config_path_mode == "Folder"
         )
-    except OverflowError as exc:
-        raise HTTPException(413, "日志调试结果过大，请缩短日志或减少提取内容") from exc
-    except TimeoutError as exc:
-        raise HTTPException(408, "日志调试超时，请缩短日志或简化规则") from exc
-    except (OSError, RuntimeError, ValueError) as exc:
-        raise HTTPException(500, "日志调试进程执行失败") from exc
-    return {"configError": error, "isMultiline": multiline, "results": rows}
+        if folder and real.is_dir() or not folder and real.is_file():
+            return "allowed"
+    except (OSError, ValueError, RuntimeError):
+        return "outside"
+    return "outside"
 
 
-async def _project_hint(script: GeneralConfig) -> dict | None:
-    from auto_mas_core import Plugin
+async def _body[T: BaseModel](request: Request, model: type[T]) -> T:
+    try:
+        return model.model_validate_json(await request.body())
+    except ValidationError as exc:
+        raise HTTPException(422, "面板请求参数无效") from exc
+
+
+def _current_script(request: Request) -> GeneralConfig:
+    try:
+        uid = UUID(request.headers.get("x-plugin-ui-script", ""))
+    except ValueError as exc:
+        raise HTTPException(403, "未指定当前托管") from exc
+    return _script(request, uid)
+
+
+class PanelRoutes:
+    """固定路径由插件网关分发，面板标识由宿主注入。"""
+
+    @plugin_route("/env")
+    async def environment(self, request):
+        _current_script(request)
+        return {"remote": is_remote_request(), "macOS": sys.platform == "darwin"}
+
+    @plugin_route("/paths/validate", methods=["POST"])
+    async def validate(self, request):
+        if is_remote_request():
+            raise HTTPException(403, "仅限本机操作")
+        script = _current_script(request)
+        body = await _body(request, PathSelection)
+        return {"status": await asyncio.to_thread(validate_path, script, body)}
+
+    @plugin_route("/share/auth/status", methods=["POST"])
+    @plugin_route("/share/auth/start", methods=["POST"])
+    @plugin_route("/share/auth/poll", methods=["POST"])
+    @plugin_route("/share/auth/cancel", methods=["POST"])
+    async def share_auth(self, request):
+        script = _current_script(request)
+        action = request.url.path.rstrip("/").rsplit("/", 1)[-1]
+        try:
+            if action == "start":
+                if script.is_locked:
+                    raise HTTPException(409, "脚本正在运行，无法发起分享授权")
+                status = {
+                    "status": "pending",
+                    **await ConfigCenter.start_authorization(),
+                }
+            elif action == "poll":
+                status = await ConfigCenter.poll_authorization()
+            else:
+                if action == "cancel":
+                    await ConfigCenter.cancel_authorization()
+                status = ConfigCenter.get_status()
+        except ConfigCenterError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        # 限制响应字段，设备凭据和令牌只留在配置中心客户端。
+        fields = (
+            "status",
+            "username",
+            "displayName",
+            "userCode",
+            "verificationUri",
+            "interval",
+            "message",
+        )
+        return JSONResponse(
+            {k: status[k] for k in fields if k in status},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @plugin_route("/share/inspect", methods=["POST"])
+    async def inspect_template(self, request):
+        script = _current_script(request)
+        body = await _body(request, TemplateName)
+        _, risks = general_share_service.build_share_config(
+            str(script.uid), body.configName
+        )
+        return {"risks": risks}
+
+    @plugin_route("/share/upload", methods=["POST"])
+    async def upload_template(self, request):
+        body = await _body(request, TemplateUpload)
+        script = _current_script(request)
+        if script.is_locked:
+            raise HTTPException(409, "脚本正在运行，无法上传配置")
+        try:
+            await general_share_service.upload_script_to_share(
+                str(script.uid), body.configName, body.description, body.acknowledged
+            )
+        except ConfigCenterError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True}
+
+    @plugin_route("/debug-pattern", methods=["POST"])
+    async def debug_log_pattern(self, request):
+        _current_script(request)
+        body = await _body(request, PatternDebugIn)
+        error, multiline, rows = await asyncio.to_thread(
+            debug_pattern, body.pattern.model_dump(exclude_none=True), body.logText
+        )
+        return {"configError": error, "isMultiline": multiline, "results": rows}
+
+    @plugin_route("/project")
+    async def project_hint(self, request):
+        return {"hint": await _project_hint(_current_script(request), self.services)}
+
+    @plugin_route("/project", methods=["POST"])
+    async def convert_project(self, request):
+        body = await _body(request, ProjectSelection)
+        return await _convert_project(_current_script(request), body, self.services)
+
+
+async def _project_hint(script: GeneralConfig, services) -> dict | None:
 
     # 只探测已保存的根目录。面板不能指定其他本机路径或导入目标。
     if is_remote_request():
@@ -215,11 +332,11 @@ async def _project_hint(script: GeneralConfig) -> dict | None:
     hint = {
         "projectPath": str(root),
         "canConvert": "MaaFW" in Config.script_classes
-        and Plugin.services.get("maafw.project.v1.reimport") is not None,
+        and services.get("maafw.project.v1.reimport") is not None,
     }
     if not hint["canConvert"]:
         return hint
-    detect = Plugin.services.get("maafw.project.v1.detect_path")
+    detect = services.get("maafw.project.v1.detect_path")
     if detect is None:
         return hint
     try:
@@ -234,23 +351,14 @@ async def _project_hint(script: GeneralConfig) -> dict | None:
     return hint
 
 
-@router.get("/script/{script_id}/project")
-async def project_hint(request: Request, script_id: UUID) -> dict:
-    return {"hint": await _project_hint(_script(request, script_id))}
-
-
 class ProjectSelection(BaseModel):
     projectPath: str
 
 
-@router.post("/script/{script_id}/project")
-async def convert_project(
-    request: Request, script_id: UUID, body: ProjectSelection
+async def _convert_project(
+    script: GeneralConfig, body: ProjectSelection, services
 ) -> dict:
-    from auto_mas_core import Plugin
-
-    script = _script(request, script_id)
-    hint = await _project_hint(script)
+    hint = await _project_hint(script, services)
     if (
         not hint
         or hint["projectPath"] != body.projectPath
@@ -260,7 +368,7 @@ async def convert_project(
         raise HTTPException(409, "项目已变更或暂时无法导入")
     if "MaaFW" not in Config.script_classes:
         raise HTTPException(503, "请安装并启用 MFW 插件")
-    reimport = Plugin.services.get("maafw.project.v1.reimport")
+    reimport = services.get("maafw.project.v1.reimport")
     if not hint["canConvert"] or reimport is None:
         raise HTTPException(503, "请安装并启用 MFW 项目更新插件")
     project = hint.get("name")

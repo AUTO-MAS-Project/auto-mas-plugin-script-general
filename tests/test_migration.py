@@ -11,8 +11,6 @@ from auto_mas_general_adapter.config import GeneralConfig, GeneralUserConfig
 async def test_general_legacy_accounts_migrate_without_changing_ids(tmp_path):
     from unittest.mock import Mock
 
-    from app.core.config.upgrade import backup_legacy_general_documents
-
     from auto_mas_general_adapter.share_service import GeneralShareService
 
     path = tmp_path / "scripts.yaml"
@@ -23,6 +21,7 @@ async def test_general_legacy_accounts_migrate_without_changing_ids(tmp_path):
 
     legacy = {
         "Info": {"Name": "原脚本"},
+        "Run": {"ExecutionSession": "desktop", "ProxyTimesLimit": 0},
         "UserData": collection(
             "GeneralUserConfig",
             {
@@ -40,12 +39,13 @@ async def test_general_legacy_accounts_migrate_without_changing_ids(tmp_path):
     path.write_text(
         json.dumps(collection("GeneralConfig", {sid: legacy})), encoding="utf-8"
     )
-    original = path.read_bytes()
-    assert backup_legacy_general_documents(tmp_path)
     scripts = ConfigCollection.build([GeneralConfig], file=path)
     await scripts.activate()
     script = scripts[sid]
     assert script.info.name == "原脚本"
+    assert (
+        script.Run.ExecutionSession == "desktop" and script.run.proxy_times_limit == 0
+    )
     assert [str(u.uid) for u in script.users.values()] == [first, second]
     account = script.users[first]
     assert account.info.name == "旧账号" and not account.info.enabled
@@ -61,8 +61,6 @@ async def test_general_legacy_accounts_migrate_without_changing_ids(tmp_path):
     await script.commit()
     await config_manager.flush()
     saved = config_io.read_dict_file(path)["data"][sid]
-    assert not backup_legacy_general_documents(tmp_path)
-    assert (tmp_path / "legacy-general-plugin" / path.name).read_bytes() == original
     assert "UserData" not in saved
     row = saved["users"]["data"][first]
     assert "Notify_CustomWebhooks" not in row

@@ -55,16 +55,7 @@
       <div class="visual-mode-container">
         <div class="log-preview-header">
           <span>{{ t('plugins.general_adapter.panel.comp.logPreviewSelectTimestamp') }}</span>
-          <a-typography-text v-if="isRemoteWeb" type="secondary">
-            {{ t('bootstrap.comp.remoteTimestampTextMode') }}
-          </a-typography-text>
-          <a-button
-            v-else
-            type="primary"
-            :loading="loadingPreview"
-            :disabled="!logFilePath"
-            @click="loadLogFile"
-          >
+          <a-button type="primary" :loading="loadingPreview" @click="loadLogFile">
             {{ t('plugins.general_adapter.panel.comp.loadLog') }}
           </a-button>
         </div>
@@ -121,13 +112,11 @@ import { FieldLabelWithHint } from '@auto-mas/ui'
 import { useI18n } from 'vue-i18n'
 import { computed, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { useScriptPanel, useScriptLogPreview } from '../logPreview'
+import { useScriptLogPreview } from '../logPreview'
 
 const { t } = useI18n()
-const { remote: isRemoteWeb } = useScriptPanel()
 
 interface Props {
-  logFilePath?: string | null
   handleChange: (_section: string, _key: string, _value: any) => void
   rules: Record<string, any>
 }
@@ -135,7 +124,6 @@ interface Props {
 const formData = defineModel<{
   logTimeStart?: number
   logTimeEnd?: number
-  logFilePath?: string | null
 }>('formData', { required: true })
 const props = defineProps<Props>()
 

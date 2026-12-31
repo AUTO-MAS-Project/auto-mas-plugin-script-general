@@ -2,8 +2,7 @@
 import { DEFAULT_DROPDOWN_LIST_HEIGHT, resolvePluginPopupContainer } from '@auto-mas/controls'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CalendarOutlined } from '@ant-design/icons-vue'
-import { usePanel, useScriptNavigation, type PluginPanelContext } from '@auto-mas/host'
+import { usePanel, type PluginPanelContext } from '@auto-mas/host'
 import {
   BasicInfoBlock,
   ConfigSourceBlock,
@@ -15,8 +14,8 @@ import { FieldLabelWithHint, SectionCard } from '@auto-mas/ui'
 import { useEditorData } from '../shared/useEditorData'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
-const panel = usePanel(props.panel)
-const { openPlans } = useScriptNavigation()
+// 账号共用宿主草稿，跨字段输入期间不会因上一次保存的回读丢失内容。
+const panel = usePanel(props.panel, { checkpoint: true })
 const { t } = useI18n()
 const { scriptId, userId } = panel.target
 const { result, busy, error } = useEditorData<{
@@ -24,7 +23,6 @@ const { result, busy, error } = useEditorData<{
   options: { label: string; value: string }[]
 }>(panel, '/editor/user/' + scriptId + '/' + userId + '/plans')
 const selected = computed(() => String(panel.values.value.info?.plan_id ?? '-'))
-const enabled = computed(() => selected.value !== '-')
 const planOptions = computed(() => result.value?.options ?? [])
 const options = computed(() => [
   { label: t('plugins.general_adapter.panel.plan.universal.fixed'), value: '-' },
@@ -41,11 +39,6 @@ async function selectPlan(value: unknown) {
 async function openOwner() {
   if (panel.checkpoint && !(await panel.checkpoint())) return
   panel.openScriptSettings?.()
-}
-
-async function goToPlans() {
-  if (panel.checkpoint && !(await panel.checkpoint())) return
-  openPlans(enabled.value ? selected.value : undefined)
 }
 
 // 「共享」置灰：通用脚本运行/配置始终按 per-user 目录（AutoProxy/ScriptConfig 均不区分共享来源），
@@ -128,12 +121,6 @@ const generalConfigModeOptions = computed<
               />
             </a-form-item>
           </a-col>
-          <a-col v-if="enabled || !planOptions.length" :xs="24" :md="12" class="plans-link-col">
-            <a-button type="link" class="plans-button" :disabled="busy" @click="goToPlans">
-              <template #icon><CalendarOutlined /></template>
-              {{ t('plugins.general_adapter.panel.edit.goPlan') }}
-            </a-button>
-          </a-col>
         </a-row>
         <a-alert v-if="error" type="error" show-icon :message="error" />
       </a-form>
@@ -156,18 +143,5 @@ const generalConfigModeOptions = computed<
 }
 .universal-plan-select {
   width: 100%;
-}
-
-.plans-link-col {
-  display: flex;
-  align-items: flex-end;
-  padding-bottom: 24px;
-}
-
-.plans-button {
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 </style>

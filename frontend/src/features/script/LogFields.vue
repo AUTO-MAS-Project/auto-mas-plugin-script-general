@@ -118,12 +118,7 @@ const errorLogRegexError = computed(() => {
       </a-col>
     </a-row>
 
-    <LogTimestampSelector
-      :form-data="formData"
-      :log-file-path="formData.logPath"
-      :handle-change="handleChange"
-      :rules="rules"
-    />
+    <LogTimestampSelector :form-data="formData" :handle-change="handleChange" :rules="rules" />
 
     <a-row :gutter="24">
       <a-col :xs="24" :md="12">
@@ -241,7 +236,6 @@ const errorLogRegexError = computed(() => {
     <PushLogConfig
       v-model:enabled="generalConfig.script.push_log_enabled"
       v-model:patterns="generalConfig.script.push_log_patterns"
-      :log-path="generalConfig.script.log_path"
       @change="(group, key, value) => handleChange(group, key, value)"
     />
   </SectionCard>

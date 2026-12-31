@@ -2,7 +2,7 @@
 # provider: general_adapter
 # package: auto_mas_general_adapter
 # class: Plugin (auto_mas_general_adapter.plugin)
-# services: 2
+# services: 5
 
 from typing import Any, Literal, Protocol, overload
 
@@ -11,11 +11,26 @@ class GeneralLogsV1PreviewCall(Protocol):
         "日期模板未匹配返回 None，显式路径不存在仍按文件缺失处理。"
         ...
 
+class GeneralPlanV1DaysCall(Protocol):
+    async def __call__(self, plan_id: str) -> list[str]: ...
+
 class GeneralTemplateV1ImportCall(Protocol):
     async def __call__(self, script_id: str, config_key: str, version_no: int | None) -> None: ...
+
+class GeneralTemplateV1InspectCall(Protocol):
+    async def __call__(self, script_id: str, config_name: str) -> list[dict[str, str]]: ...
+
+class GeneralTemplateV1UploadCall(Protocol):
+    async def __call__(self, script_id: str, config_name: str, description: str, acknowledged: bool) -> None: ...
 
 class AutoMasGeneralAdapterServices(Protocol):
     @overload
     def require(self, name: Literal['general.logs.v1.preview'], /) -> GeneralLogsV1PreviewCall: ...
     @overload
+    def require(self, name: Literal['general.plan.v1.days'], /) -> GeneralPlanV1DaysCall: ...
+    @overload
     def require(self, name: Literal['general.template.v1.import'], /) -> GeneralTemplateV1ImportCall: ...
+    @overload
+    def require(self, name: Literal['general.template.v1.inspect'], /) -> GeneralTemplateV1InspectCall: ...
+    @overload
+    def require(self, name: Literal['general.template.v1.upload'], /) -> GeneralTemplateV1UploadCall: ...

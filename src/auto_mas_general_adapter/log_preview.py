@@ -33,10 +33,10 @@ def _read(
         if not os.path.samestat(before, opened):
             raise PermissionError
         size = opened.st_size
-        # 尾部多保留一个边界字节，以免恰好从完整行开头切入时丢掉整行。
-        start = max(0, size - _MAX_BYTES) if mode == "tail" else 0
+        # 额外检查一个换行字节，恰好落在完整行边界时要保留这一行。
+        start = max(0, size - _MAX_BYTES - 1) if mode == "tail" else 0
         stream.seek(start)
-        remaining = min(size, _MAX_BYTES)
+        remaining = min(size, _MAX_BYTES + 1)
         data = bytearray()
         while remaining:
             chunk = stream.read(min(65536, remaining))
@@ -44,13 +44,13 @@ def _read(
                 break
             data.extend(chunk)
             remaining -= len(chunk)
-    truncated = size > len(data)
+    truncated = size > _MAX_BYTES or size > len(data)
     if truncated:
         # 从行中间切入时舍弃不完整行，单行超过上限时避免输出乱码。
-        if b"\n" not in data or (start and data.find(b"\n") == len(data) - 1):
+        if b"\n" not in data or (mode == "tail" and data.find(b"\n") == len(data) - 1):
             raise OverflowError
         if mode == "head":
-            del data[data.rfind(b"\n") + 1 :]
+            del data[min(_MAX_BYTES, data.rfind(b"\n") + 1) :]
         else:
             del data[: data.find(b"\n") + 1]
     rows = bytes(data).split(b"\n")

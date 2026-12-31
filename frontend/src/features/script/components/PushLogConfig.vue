@@ -22,7 +22,6 @@ const { t } = useI18n()
 const props = defineProps<{
   enabled: boolean
   patterns: string
-  logPath?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -212,11 +211,7 @@ const toggleCollapsed = () => {
       </div>
     </div>
 
-    <LogPatternDebugModal
-      v-model:open="debugModalOpen"
-      :pattern="activePatternForDebug"
-      :log-path="logPath"
-    />
+    <LogPatternDebugModal v-model:open="debugModalOpen" :pattern="activePatternForDebug" />
 
     <LogPatternDocsModal v-model:open="docsOpen" v-model:active-key="docsActiveKey" />
   </div>

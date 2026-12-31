@@ -12,7 +12,6 @@ from app.utils.remote_origin import remote_request
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from auto_mas_general_adapter import panel_api
 from auto_mas_general_adapter.panel_api import general_share_service, router
 
 
@@ -25,10 +24,13 @@ async def panel(scheduler, monkeypatch):
         lambda _: {"script": SimpleNamespace(activationId="active")},
     )
     app = FastAPI()
+    from app.api.plugin import router as gateway
+
     app.include_router(router)
+    app.include_router(gateway)
     async with AsyncClient(
         transport=ASGITransport(app),
-        base_url=f"http://localhost/api/plugin/general_adapter/editor/script/{sid}/",
+        base_url="http://localhost/api/plugin/general_adapter/",
         headers={
             "x-plugin-ui-provider": "general_adapter",
             "x-plugin-ui-activation": "active",
@@ -46,27 +48,27 @@ async def test_template_and_debug_are_bound_to_active_script(panel, monkeypatch)
     payload = {"configName": "demo", "description": "test"}
     assert (
         await client.post(
-            "template/upload",
+            "share/upload",
             json=payload,
             headers={"x-plugin-ui-script": str(uuid4())},
         )
-    ).status_code == 403
+    ).status_code == 404
     assert (
         await client.post(
-            "template/upload",
+            "share/upload",
             json=payload,
             headers={"x-plugin-ui-activation": "expired"},
         )
     ).status_code == 409
     assert (
-        await client.post("template/upload", json={**payload, "description": ""})
+        await client.post("share/upload", json={**payload, "description": ""})
     ).status_code == 422
     upload.assert_not_awaited()
     assert (
         "risks"
-        in (await client.post("template/inspect", json={"configName": "demo"})).json()
+        in (await client.post("share/inspect", json={"configName": "demo"})).json()
     )
-    assert (await client.post("template/upload", json=payload)).status_code == 200
+    assert (await client.post("share/upload", json=payload)).status_code == 200
     upload.assert_awaited_once_with(str(script.uid), "demo", "test", False)
     result = await client.post(
         "debug-pattern",
@@ -169,34 +171,141 @@ async def test_project_name_and_label_survive_maafw_reload(
     assert (fresh[uid].Info.Name, fresh[uid].Info.ProjectLabel) == (expected, "demo")
 
 
-async def test_debug_bounds_and_timeout(panel, monkeypatch):
+async def test_debug_input_bounds(panel):
     client, _ = panel
-    worker = AsyncMock(side_effect=TimeoutError)
-    monkeypatch.setattr(panel_api, "debug_pattern_isolated", worker)
     pattern = {"type": "split", "match": "ok"}
     for text in ("a" * (512 * 1024 + 1), "ok\n" * 5000 + "ok"):
         response = await client.post(
             "debug-pattern", json={"pattern": pattern, "logText": text}
         )
         assert response.status_code == 422
-    worker.assert_not_awaited()
-    response = await client.post(
-        "debug-pattern", json={"pattern": pattern, "logText": "ok"}
-    )
-    assert response.status_code == 408
-    worker.assert_awaited_once()
-    worker.side_effect = OverflowError
-    response = await client.post(
-        "debug-pattern", json={"pattern": pattern, "logText": "ok"}
-    )
-    assert response.status_code == 413 and "结果过大" in response.json()["detail"]
 
 
 async def test_help_only_serves_known_topics_to_active_panel(panel):
-    client, _ = panel
+    client, script = panel
+    client.base_url = str(client.base_url) + f"editor/script/{script.uid}/"
     assert (await client.get("help/manifest")).status_code == 422
     assert (
         await client.get("help/split", headers={"x-plugin-ui-activation": "old"})
     ).status_code == 409
     doc = (await client.get("help/split")).json()
     assert doc["toc"] and "<h2" in doc["html"]
+
+
+async def test_share_authorization_uses_current_panel_and_filters_secrets(
+    panel, monkeypatch
+):
+    from auto_mas_general_adapter import panel_api
+
+    client, _ = panel
+    center = SimpleNamespace(
+        get_status=lambda: {"status": "idle", "token": "private"},
+        start_authorization=AsyncMock(
+            return_value={
+                "verificationUri": "https://example.org/confirm",
+                "userCode": "ABCD",
+                "interval": 5,
+                "deviceCode": "private",
+            }
+        ),
+        poll_authorization=AsyncMock(
+            return_value={
+                "status": "authorized",
+                "username": "user",
+                "accessToken": "private",
+            }
+        ),
+        cancel_authorization=AsyncMock(),
+    )
+    monkeypatch.setattr(panel_api, "ConfigCenter", center)
+    rejected = await client.post(
+        "share/auth/start", headers={"x-plugin-ui-activation": "old"}
+    )
+    assert rejected.status_code == 409
+    center.start_authorization.assert_not_awaited()
+    for action, status in [
+        ("status", "idle"),
+        ("start", "pending"),
+        ("poll", "authorized"),
+        ("cancel", "idle"),
+    ]:
+        response = await client.post(f"share/auth/{action}")
+        assert response.status_code == 200 and response.json()["status"] == status
+        assert "private" not in response.text
+        assert response.headers["cache-control"] == "no-store"
+        if action == "start":
+            assert response.json()["userCode"] == "ABCD"
+    center.cancel_authorization.assert_awaited_once_with()
+
+
+async def test_local_paths_only_accept_files_within_permitted_roots(
+    panel, monkeypatch, tmp_path
+):
+    client, script = panel
+    root, roaming, local, external = (
+        tmp_path / name for name in ("root", "roaming", "local", "external")
+    )
+    for directory in (root, roaming, local, external):
+        directory.mkdir()
+        (directory / "sample").write_text("test")
+    monkeypatch.setenv("APPDATA", str(roaming))
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    script.info.root_path = root
+    await script.commit()
+    (root / "other.LNK").write_text("shortcut")
+
+    async def verify(path, field="script_path", expected="outside"):
+        result = await client.post(
+            "paths/validate", json={"path": str(path), "field": field}
+        )
+        assert result.json() == {"status": expected}
+
+    env = (await client.get("env")).json()
+    assert set(env) == {"remote", "macOS"} and not env["remote"]
+    await verify(root / "sample", expected="allowed")
+    await verify(roaming / "sample", "config_path", "allowed")
+    await verify(local / "sample", "log_path", "allowed")
+    await verify(local / "sample", "config_path")
+    await verify(external / "sample")
+    await verify(root / ".." / "external" / "sample")
+    await verify(root / "other.LNK")
+    await verify(root / "missing")
+    await verify("sample")
+    script.script.config_path_mode = "Folder"
+    await script.commit()
+    await verify(root, "config_path")
+    await verify(root / "sample", "config_path")
+    (root / "config").mkdir()
+    await verify(root / "config", "config_path", "allowed")
+    with remote_request():
+        assert (await client.get("env")).json()["remote"]
+        assert (
+            await client.post(
+                "paths/validate",
+                json={"path": str(root / "sample"), "field": "script_path"},
+            )
+        ).status_code == 403
+    assert (await client.post("log-preview")).status_code in (404, 405)
+
+
+async def test_directory_link_cannot_escape_saved_root(panel, tmp_path):
+    import sys
+
+    client, script = panel
+    root, external = tmp_path / "root", tmp_path / "outside"
+    root.mkdir()
+    external.mkdir()
+    (external / "private").write_text("private")
+    script.info.root_path = root
+    await script.commit()
+    link = root / "link"
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(external), str(link))
+    else:
+        link.symlink_to(external, target_is_directory=True)
+    result = await client.post(
+        "paths/validate", json={"path": str(link / "private"), "field": "log_path"}
+    )
+    assert result.json() == {"status": "outside"}

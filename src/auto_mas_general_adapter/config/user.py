@@ -20,7 +20,6 @@ from auto_mas_core import (
     ui,
     virtual_field,
 )
-from auto_mas_core.adapters.script import TASK_INPUT
 from auto_mas_core.host.config import legacy, ref, tz
 from auto_mas_core.host.config_hints import (
     migrate_legacy_collections,
@@ -42,9 +41,6 @@ class GeneralUserConfig(UserEntry):
     game: Annotated[
         AccountGameBinding, ui(visibility=lambda entry: entry._game_visibility())
     ] = Field(default_factory=AccountGameBinding, description="游戏与设备")
-
-    def can_auto_proxy(self) -> bool:
-        return super().can_auto_proxy() and self.info.remained_day != 0
 
     def _game_visibility(self) -> UiVisibility:
         script = self.parent.parent if self.parent is not None else None
@@ -71,11 +67,11 @@ class GeneralUserConfig(UserEntry):
     data: DataFields = Field(default_factory=DataFields)
 
     class InfoFields(UserEntry.Info):
-        name: Annotated[
-            WindowsNameString, TASK_INPUT, legacy(group="Info", name="Name")
-        ] = Field(default="新账号", description="账号名称")
+        name: Annotated[WindowsNameString, legacy(group="Info", name="Name")] = Field(
+            default="新账号", description="账号名称"
+        )
         notes: Annotated[
-            str, TASK_INPUT, legacy(group="Info", name="Notes"), ui(widget="textarea")
+            str, legacy(group="Info", name="Notes"), ui(widget="textarea")
         ] = Field(default="无", description="备注")
         remained_day: Annotated[
             int,
@@ -83,24 +79,23 @@ class GeneralUserConfig(UserEntry):
             none_as(-1),
             legacy(group="Info", name="RemainedDay"),
         ] = Field(default=-1, description="剩余天数")
-        enabled: Annotated[bool, TASK_INPUT, legacy(group="Info", name="Status")] = (
-            Field(default=True, description="是否启用")
+        enabled: Annotated[bool, legacy(group="Info", name="Status")] = Field(
+            default=True, description="是否启用"
         )
         if_script_after_task: Annotated[
-            bool, TASK_INPUT, legacy(group="Info", name="IfScriptAfterTask")
+            bool, legacy(group="Info", name="IfScriptAfterTask")
         ] = Field(default=False, description="是否在任务后执行脚本")
         if_script_before_task: Annotated[
-            bool, TASK_INPUT, legacy(group="Info", name="IfScriptBeforeTask")
+            bool, legacy(group="Info", name="IfScriptBeforeTask")
         ] = Field(default=False, description="是否在任务前执行脚本")
         script_after_task: Annotated[
-            FilePath, TASK_INPUT, legacy(group="Info", name="ScriptAfterTask")
+            FilePath, legacy(group="Info", name="ScriptAfterTask")
         ] = Field(default=None, description="任务后脚本路径")
         script_before_task: Annotated[
-            FilePath, TASK_INPUT, legacy(group="Info", name="ScriptBeforeTask")
+            FilePath, legacy(group="Info", name="ScriptBeforeTask")
         ] = Field(default=None, description="任务前脚本路径")
         plan_id: Annotated[
             UUID | str,
-            TASK_INPUT,
             legacy(
                 group="Info",
                 name="PlanMode",
@@ -118,7 +113,6 @@ class GeneralUserConfig(UserEntry):
         # 新账号的来源由专项声明的 new_user_defaults 指定。
         mode: Annotated[
             Literal["shared", "independent", "native"],
-            TASK_INPUT,
             legacy(group="Info", name="Base"),
             legacy(group="Info", name="Mode", convert=constants.normalize_base_source),
         ] = Field(default="independent", description="配置来源")
@@ -153,7 +147,11 @@ class GeneralUserConfig(UserEntry):
             for group in ("Info", "Data", "Notify"):
                 if group in value and not isinstance(value[group], dict):
                     raise ValueError(f"账号配置 {group} 必须是对象")
-            value = migrate_legacy_collections(cls, value, strict=True)
+            if "Notify_CustomWebhooks" in value and "custom_webhooks" in value:
+                raise ValueError(
+                    "旧集合 Notify_CustomWebhooks 和 custom_webhooks 不能同时存在"
+                )
+            value = migrate_legacy_collections(cls, value)
         return super()._prepare_input(value)
 
     async def _activate_from_payload(self, payload, *, regenerate_uuids=False):

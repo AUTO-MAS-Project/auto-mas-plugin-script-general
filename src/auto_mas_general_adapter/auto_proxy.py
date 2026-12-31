@@ -30,11 +30,11 @@ from auto_mas_core.adapters.script import (
     begin_attempt,
     operation,
     point,
-    send_task_notice,
 )
 from auto_mas_core.host.core_history import HistorySaveError, aggregate_data
 from auto_mas_core.host.core_notify_task_content import (
-    build_script_statistics_payload as build_script_statistics_payload,
+    DEFAULT_TEXT,
+    build_script_statistics_payload,
 )
 from auto_mas_core.host.models_notification import LocalNotice
 from auto_mas_core.host.models_schema import (
@@ -55,7 +55,7 @@ from auto_mas_core.host.utils_common_process_manager import (
     has_process_window,
     wait_process_window_ready,
 )
-from auto_mas_core.notify import Notify, read_notification_text
+from auto_mas_core.notify import Notify
 from auto_mas_core.utils import (
     LOG_TYPE_NORMAL,
     UTC4,
@@ -76,7 +76,7 @@ from auto_mas_core.utils import io as _utils_io
 from .launch import launch_script, stop_previous_script
 from .log_locator import LogLocator
 from .log_protocol import parse_marker
-from .tools.backup_archive import data_root, mas_config_dir
+from .tools.backup_archive import mas_config_dir
 from .universal_plan import plan_directory, save_plan_config
 
 logger = get_logger("通用脚本自动代理")
@@ -179,11 +179,11 @@ class AutoProxyTask(AutoProxyWorker):
             if Config.PlanConfig.get(plan_id) is not plan or plan.deleted:
                 raise ValueError("通用计划已删除或替换")
             self.plan_template_dir = plan_directory(
-                data_path=data_root(), plan=plan, script_id=script_id
+                data_path=Config.data_path, plan=plan, script_id=script_id
             )
             # 重试跨过换日时间也要使用本账号开始时选中的模板与副本。
             self.mas_config_dir = plan_directory(
-                data_path=data_root(),
+                data_path=Config.data_path,
                 plan=plan,
                 script_id=script_id,
                 day=self.plan_template_dir.parent.name,
@@ -382,13 +382,7 @@ class AutoProxyTask(AutoProxyWorker):
 
         self.check_result = await self._check_account()
         if self.check_result != "Pass":
-            if self.cur_user_item.status == "异常":
-                await send_task_notice(
-                    self.task_info,
-                    level="error",
-                    message=f"账号 {self.cur_user_item.name} 检查未通过: {self.check_result}",
-                )
-            elif self.cur_user_item.status == "跳过":
+            if self.cur_user_item.status in ("异常", "跳过"):
                 reason = self.check_result
                 await self.cur_user_item.add_log_record(
                     datetime.now().astimezone(),
@@ -396,7 +390,6 @@ class AutoProxyTask(AutoProxyWorker):
                 )
                 line = f"{self.script_info.name} - {self.cur_user_item.name}: {reason}"
                 await push_dispatch_log(self.script_info, line)
-                await self.send_notice(level="info", message=line)
             return
 
         await self._prepare_attempts()
@@ -561,9 +554,13 @@ class AutoProxyTask(AutoProxyWorker):
                     "检测到通用脚本进程完成代理任务\n正在等待相关程序结束"
                 )
 
+                # 成功日志可能早于脚本自己的退出游戏和保存配置。
+                if self._log_result_key == "success":
+                    for _ in range(10):
+                        if not await self.general_process_manager.is_running():
+                            break
+                        await asyncio.sleep(1)
                 await self.kill_managed_process()
-
-                await asyncio.sleep(10)
 
                 # 回写 MAS 配置副本
                 if self.script_config.script.update_config_mode in (
@@ -611,14 +608,13 @@ class AutoProxyTask(AutoProxyWorker):
 
         if e is None:
             logger.warning(f"账号: {self.cur_user_uid} - {error_message}")
-            await send_task_notice(self.task_info, level="error", message=error_message)
         else:
             logger.opt(exception=True).warning(
                 f"账号: {self.cur_user_uid} - {error_message}: {e}"
             )
-            await send_task_notice(
-                self.task_info, level="error", message=f"{error_message}: {e}"
-            )
+        await self.script_info.append_log(
+            f"\n{self.cur_user_item.name}: {error_message}"
+        )
         await self.cur_user_log.set_state(content=[f"{error_message}, 无日志记录"])
         await self.cur_user_log.set_state(status=error_message)
 
@@ -1005,32 +1001,26 @@ class AutoProxyTask(AutoProxyWorker):
         success_symbol = "√" if self.run_complete else "X"
 
         try:
-            text = await asyncio.to_thread(read_notification_text)
             timestamp = datetime.now().strftime("%m-%d")
-            title = text.stats_title.format(account=self.cur_user_item.name)
+            title = DEFAULT_TEXT.stats_title.format(account=self.cur_user_item.name)
             await Notify.push_statistics_report(
                 payload=build_script_statistics_payload(
                     title=f"{timestamp} |{success_symbol}|  {title}",
                     message=statistics,
-                    result_label=text.stats_result,
-                    text=text,
-                    text_result=text.stats_done if self.run_complete else None,
+                    result_label=DEFAULT_TEXT.stats_result,
+                    text_result=DEFAULT_TEXT.stats_done if self.run_complete else None,
                 ),
                 user_config=self.cur_user_config,
                 task_info=self.task_info,
             )
         except Exception as e:
             logger.opt(exception=True).warning(f"推送通知时出现异常: {e}")
-            await send_task_notice(
-                self.task_info, level="error", message=f"推送通知时出现异常: {e}"
-            )
+            await self.script_info.append_log(f"\n推送通知时出现异常: {e}")
 
     async def on_crash(self, e: Exception):
         await self.cur_user_item.set_state(status="异常")
         logger.opt(exception=True).warning(f"自动代理任务出现异常: {e}")
-        await send_task_notice(
-            self.task_info, level="error", message=f"自动代理任务出现异常: {e}"
-        )
+        await self.script_info.append_log(f"\n自动代理任务出现异常: {e}")
 
     @property
     def keep_native_changes(self):
@@ -1050,9 +1040,6 @@ class AutoProxyTask(AutoProxyWorker):
         finally:
             if self._ticket is not None:
                 await self._plan.unlock(self._ticket)
-
-    async def send_notice(self, *, level, message):
-        await send_task_notice(self.task_info, level=level, message=message)
 
     @property
     def run_timeout_seconds(self) -> float:

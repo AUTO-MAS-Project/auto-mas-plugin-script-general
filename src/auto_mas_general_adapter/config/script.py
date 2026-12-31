@@ -17,10 +17,8 @@ from auto_mas_core import (
     config_manager,
     ui,
 )
-from auto_mas_core.adapters.script import TASK_INPUT
 from auto_mas_core.host.config import legacy
 from auto_mas_core.host.config_hints import (
-    migrate_legacy_collections,
     migrate_legacy_fields,
 )
 from auto_mas_core.host.config_types import (
@@ -99,7 +97,7 @@ class GeneralConfig(ScriptEntry):
             int, Field(ge=0, le=9999), none_as(0), legacy(group="Game", name="WaitTime")
         ] = Field(default_factory=lambda: 0, description="等待时间（秒）")
 
-    game_options: Annotated[GameFields, TASK_INPUT] = Field(default_factory=GameFields)
+    game_options: GameFields = Field(default_factory=GameFields)
 
     class InfoFields(ScriptEntry.Info):
         name: Annotated[str, legacy(group="Info", name="Name")] = Field(
@@ -110,16 +108,16 @@ class GeneralConfig(ScriptEntry):
             default_factory=lambda: None, description="根目录路径"
         )
 
-    info: Annotated[InfoFields, TASK_INPUT] = Field(default_factory=InfoFields)
+    info: InfoFields = Field(default_factory=InfoFields)
 
-    # 旧宿主先激活托管，再按 Run.ExecutionSession 迁移分身选择。保留这个
-    # 隐藏组供一次性迁移和降级读取，执行器仅使用宿主的 execution_session。
+    # 旧宿主在激活后读取 Run.ExecutionSession 进行一次性迁移。
+    # 仅保留旧值，通用脚本仍只在主桌面运行。
     class LegacyRun(ConfigGroup):
         ExecutionSession: Annotated[
             Literal["main", "desktop"], ui(visibility=UiVisibility.HIDE)
         ] = "main"
 
-    Run: Annotated[LegacyRun, TASK_INPUT] = Field(default_factory=LegacyRun)
+    Run: LegacyRun = Field(default_factory=LegacyRun)
 
     class RunFields(ConfigGroup):
         hard_time_limit: Annotated[
@@ -156,7 +154,7 @@ class GeneralConfig(ScriptEntry):
             legacy(group="Run", name="RunTimesLimit"),
         ] = Field(default_factory=lambda: 3, description="运行次数限制")
 
-    run: Annotated[RunFields, TASK_INPUT] = Field(default_factory=RunFields)
+    run: RunFields = Field(default_factory=RunFields)
 
     class ScriptFields(ConfigGroup):
         arguments: Annotated[
@@ -287,7 +285,7 @@ class GeneralConfig(ScriptEntry):
         def check_format(cls, value: str) -> str:
             return validate_log_format(value)
 
-    script: Annotated[ScriptFields, TASK_INPUT] = Field(default_factory=ScriptFields)
+    script: ScriptFields = Field(default_factory=ScriptFields)
     users: Annotated[
         ConfigCollection[GeneralUserConfig], legacy(group="", name="UserData")
     ] = collection(GeneralUserConfig)
@@ -297,9 +295,9 @@ class GeneralConfig(ScriptEntry):
         for group in ("Script", "Game", "Info", "Run"):
             if group in data and not isinstance(data[group], dict):
                 raise ValueError(f"托管配置 {group} 必须是对象")
-        data = migrate_legacy_fields(
-            cls, migrate_legacy_collections(cls, data, strict=True)
-        )
+        if "UserData" in data and "users" in data:
+            raise ValueError("旧集合 UserData 和 users 不能同时存在")
+        data = migrate_legacy_fields(cls, data)
         script = data.get("script")
         if isinstance(script, dict):
             # 保留旧文件选择器的名称兼容，其他值交给字段校验。

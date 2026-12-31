@@ -6,11 +6,7 @@ export async function scriptRequest<T>(
   action: string,
   body?: unknown
 ): Promise<T> {
-  const response = await panel.request<T>(
-    method,
-    '/editor/script/' + panel.target.scriptId + '/' + action,
-    body
-  )
+  const response = await panel.request<T>(method, '/' + action, body)
   if (!response.ok) {
     const reason = response.data?.detail || response.data?.message
     throw new Error(typeof reason === 'string' ? reason : panel.t('panel.requestFailed'))

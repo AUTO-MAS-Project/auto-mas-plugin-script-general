@@ -165,6 +165,8 @@ class GeneralShareService:
     ) -> None:
         """重新检查当前配置，存在未确认风险时阻止上传。"""
         logger.info(f"上传配置到配置中心: {script_id} - {config_name}")
+        if self._get_script(script_id).is_locked:
+            raise ConfigCenterError("脚本正在运行，无法上传配置")
         config, risks = self.build_share_config(script_id, config_name)
         if risks and not acknowledged:
             logger.warning(f"分享前检查到 {len(risks)} 项待确认内容, 已阻止上传")

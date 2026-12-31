@@ -45,29 +45,21 @@ General 特有的 File/Folder 两态语义与恢复前强制归档。
 import shutil
 from pathlib import Path
 
+from auto_mas_core import Config
 from auto_mas_core.host.utils_common_config import archive as _utils_config_archive
 from auto_mas_core.utils import get_logger
 
 logger = get_logger("通用脚本配置备份")
 
 
-def data_root() -> Path:
-    """分身收到的 data_path 已限定到当前托管，宿主传入的是公共 data 目录。"""
-    from auto_mas_core import Config
-    from auto_mas_core.execution_session import is_worker
-
-    # WorkerLaunchSpec.data_path 已限定为 data/<script_id>，宿主则持有 data。
-    return Config.data_path.parent if is_worker() else Config.data_path
-
-
 def backup_root(script_id: str) -> Path:
-    """某脚本的备份归档根目录（MAS 账号池用）：``data/{script_id}/GeneralBackups``。"""
+    """某脚本的备份归档根目录（MAS 账号池用）：``backup/{script_id}/GeneralBackups``。"""
 
-    return data_root() / script_id / "GeneralBackups"
+    return Config.backup_path / script_id / "GeneralBackups"
 
 
 def mas_backup_root(script_id: str, user_id: str) -> Path:
-    """MAS 池归档根：``data/{script_id}/GeneralBackups/mas/{user_id}``。
+    """MAS 池归档根：``backup/{script_id}/GeneralBackups/mas/{user_id}``。
 
     恒按账号分桶——General 的 ConfigFile 目录本来就按账号隔离（无 MAA 式
     shared 来源共享 Default），池与恢复目标一一对应。
@@ -79,11 +71,11 @@ def mas_backup_root(script_id: str, user_id: str) -> Path:
 def mas_config_dir(script_id: str, user_id: str) -> Path:
     """MAS 配置目录：``data/{script_id}/{user_id}/ConfigFile``（恒按账号）。"""
 
-    return data_root() / script_id / user_id / "ConfigFile"
+    return Config.data_path / script_id / user_id / "ConfigFile"
 
 
 def native_backup_root(script_id: str, config_path: str | Path) -> Path:
-    """脚本原生配置的**托管级**归档目录：``data/{script_id}/GeneralBackups/native/{key}``。
+    """脚本原生配置的**托管级**归档目录：``backup/{script_id}/GeneralBackups/native/{key}``。
 
     通用脚本（托管级 owner）：归档生命周期随脚本实例；``key`` 仍取物理
     配置根指纹（File 态取文件自身路径、Folder 态取目录路径），脚本内换绑

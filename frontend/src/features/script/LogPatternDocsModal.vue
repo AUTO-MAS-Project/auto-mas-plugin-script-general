@@ -50,7 +50,11 @@ watch(
       stale = true
     })
     try {
-      const doc = await scriptRequest<HelpTopic>(panel, 'GET', 'help/' + key)
+      const doc = await scriptRequest<HelpTopic>(
+        panel,
+        'GET',
+        'editor/script/' + panel.target.scriptId + '/help/' + key
+      )
       if (!stale) docs.value[key] = doc
     } catch {
       if (!stale) failed.value = true

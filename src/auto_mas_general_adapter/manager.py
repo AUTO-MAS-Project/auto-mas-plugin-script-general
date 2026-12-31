@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from auto_mas_core import Config, TaskMode, config_manager
-from auto_mas_core.adapters.script import UserExpander, send_task_notice
+from auto_mas_core.adapters.script import UserExpander
 from auto_mas_core.host import core_notify_report as _node_report
 from auto_mas_core.host.models_notification_report import UserReportText
 from auto_mas_core.host.task_client import client_executable_path
@@ -27,10 +27,10 @@ from auto_mas_core.notify import Notify, TaskResultReport
 from auto_mas_core.utils import LOG_TYPE_ERROR, TASK_MODE_ZH, get_logger, log_box
 from auto_mas_core.utils import io as _utils_io
 
+from . import native_config
 from .auto_proxy import AutoProxyTask
 from .config import GeneralConfig
 from .config_session import ScriptConfigTask, ScriptViewTask
-from .tools.backup_archive import data_root
 
 logger = get_logger("通用调度器")
 
@@ -45,6 +45,11 @@ class GeneralExpander(UserExpander[GeneralConfig]):
         self.external_config_snapshot_ready = False
         self.push_logs = {}
         self.begin_time = ""
+
+    def can_run_user(self, entry) -> bool:
+        return super().can_run_user(entry) and (
+            self.task_info.mode != TaskMode.AUTO_PROXY or entry.info.remained_day != 0
+        )
 
     async def check(self) -> str | None:
         config = self.script_config
@@ -109,30 +114,30 @@ class GeneralExpander(UserExpander[GeneralConfig]):
     def inject_config(self, directory: Path) -> bool:
         """配置编辑和自动代理共用同一份下发与崩溃恢复协议。"""
         live = self.script_config_path
-        if self.file_mode:
-            source = directory / live.name
-            if not source.is_file():
-                return False
-            _utils_io.copy_native_file(source, live)
-        elif directory.is_dir():
-            _utils_io.swap_in_dir(directory, live)
-        else:
+        source = directory / live.name if self.file_mode else directory
+        if not (source.is_file() if self.file_mode else source.is_dir()):
             return False
-        self._injected = True
-        _utils_io.mark_native_config_injected(
-            self.temp_path, live, script_id=self.script_info.script_id
+        # 换入已生效而最终标记写入失败时，必须保留 pending 指纹供结算判定。
+        self.restore_pending = True
+        native_config.inject(
+            self.temp_path,
+            live,
+            source,
+            script_id=self.script_info.script_id,
+            file_mode=self.file_mode,
         )
+        self.restore_pending = False
+        self._injected = True
         return True
 
     def _recover_previous_run(self) -> None:
         """处置上次崩溃残留的原始配置快照。"""
 
-        result = _utils_io.recover_native_config(
+        result = native_config.recover_native_config(
             self.temp_path,
             self.script_config_path,
             expected_script_id=self.script_info.script_id,
             file_mode=self.file_mode,
-            preserve_on_mismatch=True,
         )
         if result == "restored":
             logger.info("已恢复上次中断前的通用脚本原始配置")
@@ -148,7 +153,7 @@ class GeneralExpander(UserExpander[GeneralConfig]):
     def _snapshot_external_config(self) -> None:
         """保存脚本原生来源配置，作为账号切换和任务结束时的恢复基线。"""
         if self.file_mode:
-            _utils_io.commit_native_file_snapshot(
+            native_config.commit_native_file_snapshot(
                 self.temp_path,
                 self.script_config_path,
                 script_id=self.script_info.script_id,
@@ -171,7 +176,7 @@ class GeneralExpander(UserExpander[GeneralConfig]):
         """记录运行后的现场指纹，恢复被占用时下一轮仍能判定归属。"""
         live = self.script_config_path
         if mark_injected and live.exists():
-            _utils_io.mark_native_config_injected(
+            native_config.mark_native_config_injected(
                 self.temp_path, live, script_id=self.script_info.script_id
             )
         state = _utils_io.read_native_config_snapshot(
@@ -180,7 +185,7 @@ class GeneralExpander(UserExpander[GeneralConfig]):
         if state is None:
             raise ValueError("未找到已提交的原生配置快照")
         if self.file_mode:
-            _utils_io.restore_native_file(self.temp_path, live, state)
+            native_config.restore_native_file(self.temp_path, live, state)
         elif state.original_exists:
             _utils_io.swap_in_dir(self.temp_path, live)
         elif live.exists():
@@ -200,7 +205,7 @@ class GeneralExpander(UserExpander[GeneralConfig]):
         if script_config_path is None:
             raise ValueError("ConfigPath未配置，请检查路径设置")
         self.script_config_path = script_config_path
-        self.temp_path = data_root() / self.script_info.script_id / "Temp"
+        self.temp_path = Config.data_path / self.script_info.script_id / "Temp"
 
         logger.info(f"记录脚本原生来源配置: {self.script_config_path}")
         self._recover_previous_run()
@@ -229,6 +234,12 @@ class GeneralExpander(UserExpander[GeneralConfig]):
         return worker(self, user, config, device=device)
 
     def _settle_native_config(self, child):
+        if self.restore_pending:
+            # 未确认下发，不能把当前文件认领为账号配置。按崩溃恢复规则处理并停止切号。
+            self._recover_previous_run()
+            self.external_config_snapshot_ready = False
+            self.restore_pending = False
+            raise RuntimeError("原生配置下发中断，已停止切换账号")
         # 自动代理正常结束即保留原生进度，即便游戏目标未达成。编辑则须明确保存。
         # 独立账号未下发时，现场可能由用户在外部修改，不能认作本轮注入或覆盖它。
         if child.use_mas_config and not self._injected and not child.launched:
@@ -308,9 +319,7 @@ class GeneralExpander(UserExpander[GeneralConfig]):
             )
         except Exception as e:
             logger.opt(exception=True).warning(f"推送代理结果时出现异常: {e}")
-            await send_task_notice(
-                self.task_info, level="error", message=f"推送代理结果时出现异常: {e}"
-            )
+            await self.script_info.append_log(f"\n推送代理结果时出现异常: {e}")
 
     def _render_user_results(self, *, has_uncompleted: bool) -> str:
         """本专项选择报告条目和展示模式，公共服务只负责排版。"""

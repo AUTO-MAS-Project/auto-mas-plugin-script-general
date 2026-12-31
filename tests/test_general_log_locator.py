@@ -6,6 +6,20 @@ from auto_mas_general_adapter.log_locator import LogLocator
 from auto_mas_general_adapter.log_preview import preview_log
 
 
+def test_log_directory_created_after_script_start(tmp_path):
+    now = datetime(2026, 11, 25)
+    log = tmp_path / "logs" / "2026-11-25.log"
+    locator = LogLocator(log, "%Y-%m-%d")
+
+    assert locator.running_candidate(now) is None
+    assert locator.latest(now) is None
+
+    log.parent.mkdir()
+    log.touch()
+    assert locator.running_candidate(now).path == log
+    assert locator.latest(now) == log
+
+
 def test_sequence_filters_bad_dates_and_preserves_runtime_scope(tmp_path):
     now = datetime(2026, 11, 25, 12)
     for name in (
@@ -51,6 +65,15 @@ def test_bounded_preview_preserves_complete_lines_and_encodings(tmp_path):
     path.write_bytes(b"x" * 600000)
     with pytest.raises(OverflowError):
         preview_log(path, "", "tail", -1)
+
+
+def test_preview_preserves_whole_line_at_read_limit(tmp_path):
+    path = tmp_path / "boundary.log"
+    full = "a" * (512 * 1024)
+    path.write_bytes(("first\n" + full).encode())
+    assert preview_log(path, "", "tail", 1) == (path.name, [full], True)
+    path.write_bytes((full + "\nlast").encode())
+    assert preview_log(path, "", "head", 1) == (path.name, [full], True)
 
 
 def test_preview_rejects_link_outside_directory(tmp_path):

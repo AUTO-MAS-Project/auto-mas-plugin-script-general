@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePanel, type PluginPanelContext } from '@auto-mas/host'
 import { useEditorData } from '../shared/useEditorData'
@@ -7,26 +7,14 @@ import { useEditorData } from '../shared/useEditorData'
 const props = defineProps<{ panel: PluginPanelContext }>()
 const panel = usePanel(props.panel)
 const { t } = useI18n()
-const { result, busy, error, reload } = useEditorData<{
+const { result, busy, error } = useEditorData<{
   scriptName: string
   locked: boolean
   configuredDays: string[]
 }>(panel, '/editor/plan/' + panel.target.planId)
-// 结束会话时日期目录可以变化，即使计划字段没有发生写入也要重新读取日期状态。
-watch(
-  () => panel.nativeSessionActive?.value,
-  (active, previous) => {
-    if (previous && !active) void reload()
-  }
-)
 const info = computed(() => panel.values.value.info)
 const locked = computed(
-  () =>
-    panel.locked.value ||
-    panel.busy.value ||
-    panel.nativeSessionActive?.value ||
-    panel.nativeSessionLoading?.value ||
-    result.value?.locked !== false
+  () => panel.locked.value || panel.busy.value || result.value?.locked !== false
 )
 const week = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const days = computed(() => {
@@ -106,11 +94,16 @@ async function saveTime(field: 'reset_minute' | 'reset_hour', value: unknown) {
             </a-tag>
           </a-space>
           <a-button
-            :disabled="busy || locked || !panel.startNativeSession"
+            :disabled="busy || locked"
             :aria-label="
               label(item) + ' · ' + t('plugins.general_adapter.panel.plan.universal.gotoConfig')
             "
-            @click="panel.startNativeSession?.('config', item)"
+            @click="
+              panel.notify(
+                'warning',
+                t('plugins.general_adapter.panel.plan.universal.migrationPending')
+              )
+            "
             >{{ t('plugins.general_adapter.panel.plan.universal.gotoConfig') }}</a-button
           >
         </a-list-item>

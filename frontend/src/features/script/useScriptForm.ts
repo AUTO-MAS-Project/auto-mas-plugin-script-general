@@ -1,8 +1,8 @@
 import { provideLogPreview } from './logPreview'
+import { scriptRequest } from './scriptRequest'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  scriptDesktop,
   type PluginPanelChange,
   type PluginPanelContext,
   type PluginPanelPickPathOptions,
@@ -12,7 +12,7 @@ import {
 import { createGeneralScriptDraft } from './draft'
 import { createDraftSync } from './draftSync'
 import { useScriptFields } from './fields'
-import { generalPathLocation, generalLogPathRelation, pathUtils, pickGeneralLogFile } from './paths'
+import { generalLogPathRelation, pathUtils } from './paths'
 
 export type ScriptForm = ReturnType<typeof useScriptForm>
 type ScriptPath = 'script_path' | 'config_path' | 'track_process_exe'
@@ -28,22 +28,24 @@ export function useScriptForm(panel: PluginPanelContext) {
   const { info, script } = generalConfig
   const values: PluginPanelConfig = generalConfig
   const { formData, rules } = useScriptFields(generalConfig)
-  const desktop = scriptDesktop(panel)
+  const env = scriptRequest<{ macOS: boolean; remote: boolean }>(panel, 'GET', 'env').catch(
+    () => null
+  )
+  const macOS = ref(false)
+  void env.then(value => {
+    macOS.value = !!value?.macOS
+  })
   const executableFilters = (extensions: string[]) => [
-    ...(desktop.macOS
+    ...(macOS.value
       ? []
       : [{ name: t('plugins.general_adapter.panel.edit.executables'), extensions }]),
     { name: t('plugins.general_adapter.panel.edit.allFiles'), extensions: ['*'] },
   ]
-  const { trackPathSave, applyNormalizedPath } = provideLogPreview(panel, desktop, () => ({
-    path: script.log_path,
-    root: info.root_path,
-    format: script.log_path_format,
-  }))
+  provideLogPreview(panel)
 
   // 仅整页托管表单有根目录与多条相对路径联动、排队保存及尚未失焦的输入。
-  // 账号、计划和基本信息均直接使用面板单字段保存，不再维护第二份草稿。
-  const sync = createDraftSync(values, applyNormalizedPath)
+  // 账号和计划页直接使用宿主的草稿或字段保存机制。
+  const sync = createDraftSync(values)
   watch(panel.values, value => sync.read(value), { immediate: true, deep: true })
 
   async function persist(changes: PluginPanelChange[]): Promise<boolean> {
@@ -101,6 +103,10 @@ export function useScriptForm(panel: PluginPanelContext) {
   }
 
   async function choose(options: PluginPanelPickPathOptions) {
+    if ((await env)?.remote) {
+      panel.notify('warning', t('bootstrap.comp.remoteDesktopOnly'))
+      return ''
+    }
     const result = await panel.pickPath(options)
     if (result.ok === false && !result.cancelled)
       panel.notify('error', t('plugins.general_adapter.panel.edit.couldNotPickFile'))
@@ -128,10 +134,7 @@ export function useScriptForm(panel: PluginPanelContext) {
         changes.push({ group: 'script', field, value: pathUtils.resolvePath(root, relative) })
       }
     }
-    const saving = trackPathSave(
-      persist(changes),
-      changes.some(c => c.field === 'log_path') ? 'both' : 'root'
-    )
+    const saving = persist(changes)
     if (!oldRoot || oldRoot === '.') void mfwHint.value?.detect(root, saving)
     if (await saving)
       panel.notify(
@@ -147,20 +150,33 @@ export function useScriptForm(panel: PluginPanelContext) {
   async function selectPath(field: ScriptPath, options: PluginPanelPickPathOptions, name: string) {
     const selected = await choose(options)
     if (!selected) return
-    const check = generalPathLocation(info.root_path, await desktop.appData(), selected)
-    if (check !== 'allowed') {
-      panel.notify(
-        'error',
-        t(
-          check === 'missing-root'
-            ? 'plugins.general_adapter.panel.edit.setScriptRootDirectory'
-            : 'plugins.general_adapter.panel.edit.p0MustSitUnder',
-          { p0: name }
-        )
+    await validateAndSave(field, selected, name)
+  }
+
+  async function validateAndSave(field: ScriptPath | 'log_path', path: string, name: string) {
+    try {
+      const { status } = await scriptRequest<{ status: 'allowed' | 'missing-root' | 'outside' }>(
+        panel,
+        'POST',
+        'paths/validate',
+        { field, path }
       )
-      return
+      if (status !== 'allowed') {
+        const key =
+          status === 'missing-root'
+            ? 'plugins.general_adapter.panel.edit.setScriptRootDirectory'
+            : field === 'log_path'
+              ? 'plugins.general_adapter.panel.edit.logPathAllowedRoots'
+              : 'plugins.general_adapter.panel.edit.p0MustSitUnder'
+        panel.notify('error', t(key, { p0: name }))
+        return
+      }
+      const saved = await handleChange('script', field, pathUtils.normalizePath(path))
+      if (saved && field === 'log_path')
+        panel.notify('success', t('plugins.general_adapter.panel.edit.logPathSelected'))
+    } catch (error) {
+      panel.notify('error', String(error))
     }
-    await handleChange('script', field, pathUtils.normalizePath(selected))
   }
 
   function selectConfigPath() {
@@ -188,30 +204,9 @@ export function useScriptForm(panel: PluginPanelContext) {
   }
 
   async function selectLogPath() {
-    const result = await pickGeneralLogFile(
-      {
-        selectFile: async () => [await choose({ mode: 'file' })],
-        checkGeneralLocalLogFile: desktop.checkLocalFile,
-      },
-      info.root_path,
-      await desktop.appData()
-    )
-    if (result.status === 'canceled') return
-    if (result.status === 'selected') {
-      if (await trackPathSave(handleChange('script', 'log_path', result.path))) {
-        panel.notify('success', t('plugins.general_adapter.panel.edit.logPathSelected'))
-      }
-      return
-    }
-    const messages = {
-      'missing-root': 'plugins.general_adapter.panel.edit.setScriptRootDirectory',
-      outside: 'plugins.general_adapter.panel.edit.p0MustSitUnder',
-      'outside-local': 'plugins.general_adapter.panel.edit.logPathAllowedRoots',
-    }
-    panel.notify(
-      'error',
-      t(messages[result.status], { p0: t('plugins.general_adapter.panel.edit.logFilePath') })
-    )
+    const path = await choose({ mode: 'file' })
+    if (path)
+      await validateAndSave('log_path', path, t('plugins.general_adapter.panel.edit.logFilePath'))
   }
 
   return {

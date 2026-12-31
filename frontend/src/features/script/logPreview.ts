@@ -1,126 +1,94 @@
-import { inject, onScopeDispose, provide, ref, watch, type InjectionKey } from 'vue'
-import type { PluginPanelContext, scriptDesktop } from '@auto-mas/host'
+import { inject, onScopeDispose, provide, ref, type InjectionKey } from 'vue'
+import type { PluginPanelContext } from '@auto-mas/host'
 
-type Desktop = ReturnType<typeof scriptDesktop>
 type Mode = 'head' | 'tail'
-type Source = () => {
-  path?: string | null
-  root?: string | null
-  format?: string | null
-}
+const panelKey: InjectionKey<PluginPanelContext> = Symbol('generalScriptPanel')
+const maxBytes = 512 * 1024
+const maxLines = 5000
 
-const previewKey: InjectionKey<ReturnType<typeof createLogPreview>> = Symbol('generalLogPreview')
-
-export function createLogPreview(panel: PluginPanelContext, desktop: Desktop, source: Source) {
-  const { notify, t } = panel
-  let rootSaved = Promise.resolve(true)
-  let pathSaved = Promise.resolve(true)
-
-  // 只包住保存后的同步赋值，等待回读期间用户的真实编辑仍应作废旧请求。
-  let normalizing = false
-  function applyNormalizedPath(write: () => void) {
-    normalizing = true
-    try {
-      write()
-    } finally {
-      normalizing = false
-    }
-  }
-
-  function onChange(reset: () => void) {
-    watch(
-      source,
-      (next, prev) => {
-        if (
-          next.format !== prev.format ||
-          (!normalizing && (next.path !== prev.path || next.root !== prev.root))
-        )
-          reset()
-      },
-      { flush: 'sync' }
-    )
-  }
-
-  // 根目录联动会同时写日志路径；仅等队列清空无法区分已保存与保存失败。
-  function track(save: Promise<boolean>, fields: 'root' | 'log' | 'both' = 'log') {
-    if (fields !== 'log') rootSaved = save
-    if (fields !== 'root') pathSaved = save
-    return save
-  }
-
-  async function read(mode: Mode, lines: number, current: () => boolean) {
-    const { format } = source()
-    const saves = [rootSaved, pathSaved]
-    if (panel.checkpoint && !(await panel.checkpoint())) throw new Error('checkpoint_failed')
-    const saved = await Promise.all(saves)
-    if (!current()) return
-    if (saved.includes(false)) {
-      notify('error', t('panel.edit.previewSaveFailed'))
-      return
-    }
-    const response = await desktop.previewLog(mode, lines, format ?? undefined)
-    if (!current()) return
-    if (response.code !== 200 || !response.data) {
-      const reasons = new Map([
-        ['noMatch', 'panel.edit.previewNoMatch'],
-        ['format', 'panel.edit.previewFormat'],
-        ['limit', 'panel.edit.previewLimit'],
-        ['missing', 'panel.edit.previewMissing'],
-      ])
-      notify('error', t(reasons.get(response.message ?? '') ?? 'panel.edit.previewFailed'))
-      return
-    }
-    return response.data
-  }
-  return { panel, remote: desktop.remote, onChange, track, read, applyNormalizedPath }
-}
-
-export function provideLogPreview(panel: PluginPanelContext, desktop: Desktop, source: Source) {
-  const preview = createLogPreview(panel, desktop, source)
-  provide(previewKey, preview)
-  return { trackPathSave: preview.track, applyNormalizedPath: preview.applyNormalizedPath }
+export function provideLogPreview(panel: PluginPanelContext) {
+  provide(panelKey, panel)
 }
 
 export function useScriptPanel() {
-  return inject(previewKey)!
+  return { panel: inject(panelKey)! }
+}
+
+// 仅从用户在浏览器里选中的文件读取一个窗口。预览不发送路径、文件或内容。
+export async function readPreview(file: Blob, mode: Mode, count: number) {
+  const tail = mode === 'tail'
+  // 额外检查相邻的一个换行字节，以免窗口恰好落在完整行边界时丢掉该行。
+  const start = tail ? Math.max(0, file.size - maxBytes - 1) : 0
+  const bytes = new Uint8Array(await file.slice(start, start + maxBytes + 1).arrayBuffer())
+  const clipped = file.size > maxBytes
+  let first = 0
+  let end = bytes.length
+  if (clipped) {
+    const boundary = tail ? bytes.indexOf(10) : bytes.lastIndexOf(10)
+    if (boundary < 0 || (tail && boundary === end - 1)) throw new RangeError('line_too_long')
+    if (tail) first = boundary + 1
+    else end = Math.min(boundary + 1, maxBytes)
+  }
+  const window = bytes.subarray(first, end)
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(window)
+  } catch {
+    text = new TextDecoder('gb18030').decode(window)
+  }
+  const rows = text ? text.split(/\r\n?|\n/) : []
+  if (rows.at(-1) === '') rows.pop()
+  const limit = count > 0 ? Math.min(Math.trunc(count), maxLines) : maxLines
+  const lines = tail
+    ? rows.slice(-limit)
+    : rows
+        .slice(0, limit)
+        .filter(line => line.trim())
+        .slice(0, 50)
+  return {
+    lines,
+    truncated:
+      clipped || rows.length > limit || (!tail && rows.filter(line => line.trim()).length > 50),
+  }
 }
 
 export function useScriptLogPreview(mode: Mode, apply: (rows: string[]) => void) {
-  const preview = useScriptPanel()
-  const { notify, t } = preview.panel
+  const { notify, t } = useScriptPanel().panel
   const loading = ref(false)
   let generation = 0
-  function reset() {
-    generation++
-    loading.value = false
-    apply([])
-  }
-  preview.onChange(reset)
   onScopeDispose(() => {
     generation++
   })
 
-  async function load(lines: number) {
+  function load(lines: number) {
     const id = ++generation
-    const current = () => generation === id
-    loading.value = true
-    try {
-      const data = await preview.read(mode, lines, current)
-      if (!current() || !data) return
-      const rows = mode === 'head' ? data.lines.filter(line => line.trim()) : data.lines
-      apply(mode === 'head' ? rows.slice(0, 50) : rows)
-      if (!rows.length) {
-        notify('warning', t('panel.edit.logFileEmptyCould'))
-        return
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.onchange = async () => {
+      const file = input.files?.[0]
+      if (!file || generation !== id) return
+      loading.value = true
+      try {
+        const preview = await readPreview(file, mode, lines)
+        if (generation !== id) return
+        apply(preview.lines)
+        if (!preview.lines.length) {
+          notify('warning', t('panel.edit.logFileEmptyCould'))
+          return
+        }
+        const key = preview.truncated ? 'panel.edit.previewTruncated' : 'panel.edit.previewLoaded'
+        notify('success', t(key, { name: file.name }))
+      } catch (error) {
+        if (generation === id)
+          notify(
+            'error',
+            t(error instanceof RangeError ? 'panel.edit.previewLimit' : 'panel.edit.previewFailed')
+          )
+      } finally {
+        if (generation === id) loading.value = false
       }
-      const truncated = data.truncated || (mode === 'head' && rows.length > 50)
-      const key = truncated ? 'panel.edit.previewTruncated' : 'panel.edit.previewLoaded'
-      notify('success', t(key, { name: data.fileName }))
-    } catch {
-      if (current()) notify('error', t('panel.edit.previewFailed'))
-    } finally {
-      if (current()) loading.value = false
     }
+    input.click()
   }
   return { loading, load }
 }
