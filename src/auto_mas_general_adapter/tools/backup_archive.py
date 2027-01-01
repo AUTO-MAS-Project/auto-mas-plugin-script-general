@@ -53,13 +53,13 @@ logger = get_logger("通用脚本配置备份")
 
 
 def backup_root(script_id: str) -> Path:
-    """某脚本的备份归档根目录（MAS 账号池用）：``backup/{script_id}/GeneralBackups``。"""
+    """某脚本的备份归档根目录（MAS 账号池用）：``backup/{script_id}/adapters/general_adapter``。"""
 
-    return Config.backup_path / script_id / "GeneralBackups"
+    return Config.backup_path / script_id / "adapters" / "general_adapter"
 
 
 def mas_backup_root(script_id: str, user_id: str) -> Path:
-    """MAS 池归档根：``backup/{script_id}/GeneralBackups/mas/{user_id}``。
+    """MAS 池归档根：``backup/{script_id}/adapters/general_adapter/mas/{user_id}``。
 
     恒按账号分桶——General 的 ConfigFile 目录本来就按账号隔离（无 MAA 式
     shared 来源共享 Default），池与恢复目标一一对应。
@@ -75,7 +75,7 @@ def mas_config_dir(script_id: str, user_id: str) -> Path:
 
 
 def native_backup_root(script_id: str, config_path: str | Path) -> Path:
-    """脚本原生配置的**托管级**归档目录：``backup/{script_id}/GeneralBackups/native/{key}``。
+    """脚本原生配置的**托管级**归档目录：``backup/{script_id}/adapters/general_adapter/native/{key}``。
 
     通用脚本（托管级 owner）：归档生命周期随脚本实例；``key`` 仍取物理
     配置根指纹（File 态取文件自身路径、Folder 态取目录路径），脚本内换绑

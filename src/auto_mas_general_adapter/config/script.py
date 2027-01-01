@@ -30,7 +30,7 @@ from auto_mas_core.host.config_types import (
     path_policy,
 )
 from auto_mas_core.host.models_config_shared import none_as
-from pydantic import Field, field_validator
+from pydantic import Field, PrivateAttr, field_validator
 
 from .user import GeneralUserConfig
 
@@ -46,10 +46,15 @@ def validate_log_format(value: str) -> str:
 
 class GeneralConfig(ScriptEntry):
     related_config: ClassVar = {}
+    # 只在空白创建时记录。重启、热重载、复制和迁移均不继承取消资格。
+    _setup_initial: dict[str, Any] | None = PrivateAttr(default=None)
 
     game: Annotated[
         GameBinding, ui(visibility=lambda entry: entry._game_visibility())
     ] = Field(default_factory=GameBinding, description="游戏与设备")
+
+    def _setup_snapshot(self) -> dict[str, Any]:
+        return self.model_dump(mode="json", context={"audience": "persist"})
 
     def _game_visibility(self) -> UiVisibility:
         return UiVisibility.SHOW if self.game_options.enabled else UiVisibility.HIDE

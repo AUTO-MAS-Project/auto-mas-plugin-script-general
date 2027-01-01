@@ -2,13 +2,13 @@
 #   Copyright © 2025-2026 AUTO-MAS Team
 #   SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""General 分享业务的宿主装配，保持现有配置更新和网络客户端的生命周期。"""
+"""为模板分享服务装配托管配置读写与插件模板客户端。"""
 
 from uuid import UUID
 
 from auto_mas_core import Config, ConfigEntry, config_manager
-from auto_mas_core.host.services import ConfigCenter
 
+from . import template_center
 from .config import GeneralConfig
 from .share_service import GeneralShareService
 
@@ -23,11 +23,15 @@ class _HostScripts:
             entry = self.get_script(uid)
             if not isinstance(entry, GeneralConfig):
                 raise ValueError("通用托管不存在或已被替换")
+            if entry.users:
+                raise RuntimeError("已有账号，不能重新导入初始配置")
             if entry.is_locked:
                 raise RuntimeError("脚本正在运行，无法导入配置")
             await entry.update(config, check_visibility=False)
+            # 即使模板恰好与缺省配置相同，导入成功也应保留。
+            config_manager.on_commit(lambda: setattr(entry, "_setup_initial", None))
 
 
 general_share_service = GeneralShareService(
-    scripts=_HostScripts(), config_center=ConfigCenter
+    scripts=_HostScripts(), config_center=template_center
 )

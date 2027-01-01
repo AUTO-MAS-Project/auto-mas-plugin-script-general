@@ -12,11 +12,11 @@ from app.plugin.base.game import DeviceHandle
 from app.utils import UTC4
 
 from auto_mas_general_adapter import auto_proxy as AutoProxy
-from auto_mas_general_adapter import universal_plan
+from auto_mas_general_adapter import weekly
 from auto_mas_general_adapter.localization import statistics_payload
 from auto_mas_general_adapter.manager import GeneralExpander
 
-from .support import create_plan, create_runtime_tree
+from .support import create_runtime_tree
 
 
 def test_statistics_follow_saved_language_without_translating_failures(
@@ -45,19 +45,20 @@ def test_statistics_follow_saved_language_without_translating_failures(
 
 
 @pytest_asyncio.fixture
-async def plan(scheduler, isolated_app_paths, monkeypatch):
+async def weekly_account(scheduler, isolated_app_paths, monkeypatch):
     _, scripts, _, sid = scheduler
-    pid, plan = await create_plan(sid)
     first = next(iter(scripts[sid].users.values()))
     await isolated_app_paths.update_user(
-        str(sid), str(first.uid), {"Info": {"PlanMode": str(pid), "Base": "native"}}
+        str(sid),
+        str(first.uid),
+        {"weekly": {"enabled": True}, "info": {"mode": "native"}},
     )
-    assert first.info.plan_id == pid and first.info.mode == "native"
+    assert first.weekly.enabled and first.info.mode == "native"
     history = HistoryStore()
     await history.initialize(video_limit_bytes=0)
     monkeypatch.setattr("auto_mas_general_adapter.auto_proxy.History", history)
     try:
-        yield plan
+        yield first
     finally:
         await history.close()
 
@@ -70,12 +71,15 @@ async def plan(scheduler, isolated_app_paths, monkeypatch):
         ("Folder", "success"),
         ("File", "error"),
         ("File", "stop_during_replay"),
+        ("File", "removed_before_launch"),
+        ("Folder", "removed_before_launch"),
+        ("File", "inject_failed"),
     ],
 )
-async def test_plan_retry_and_next_account_read_their_own_config(
+async def test_weekly_retry_and_next_account_read_their_own_config(
     scheduler,
     isolated_app_paths,
-    plan,
+    weekly_account,
     tmp_path,
     tmp_path_factory,
     monkeypatch,
@@ -85,7 +89,7 @@ async def test_plan_retry_and_next_account_read_their_own_config(
     manager, scripts, _, sid = scheduler
     # 为按账号嵌套的计划运行副本预留 Windows 路径长度。
     monkeypatch.setattr(
-        isolated_app_paths, "data_path", tmp_path_factory.mktemp("plan")
+        isolated_app_paths, "data_path", tmp_path_factory.mktemp("weekly_account")
     )
     script = scripts[sid]
     native = tmp_path / "external" / "settings.ini"
@@ -126,20 +130,28 @@ async def test_plan_retry_and_next_account_read_their_own_config(
     fixed = data / str(first) / "ConfigFile" / native.name
     fixed.parent.mkdir(parents=True)
     fixed.write_text("first fixed")
-    template = (
-        universal_plan.plan_directory(
-            data_path=isolated_app_paths.data_path,
-            plan=plan,
-            script_id=str(sid),
-            day="Monday",
-        )
-        / native.name
-    )
+    template = weekly.day_directory(data / str(first), "Monday") / native.name
     template.parent.mkdir(parents=True)
     template.write_text("Monday")
+    missing = outcome in {"removed_before_launch", "inject_failed"}
+    if missing:
+        script.users[second].info.enabled = False
+        await script.users[second].commit()
+    if outcome == "inject_failed":
+        # 校验刚通过，实际下发时源文件已不可用。
+        monkeypatch.setattr(GeneralExpander, "inject_config", Mock(return_value=False))
+    elif outcome == "removed_before_launch":
+        # 真实任务前脚本位于账号检查和下发之间。文件夹模式保留空目录。
+        weekly_account.info.if_script_before_task = True
+        await weekly_account.commit()
+
+        async def remove_template(*args):
+            template.unlink()
+
+        monkeypatch.setattr(AutoProxy, "execute_script_task", remove_template)
     clock = Mock()
     clock.now.return_value = datetime(2026, 11, 3, 3, 59)
-    monkeypatch.setattr(universal_plan, "datetime", clock)
+    monkeypatch.setattr(weekly, "datetime", clock)
     observed = []
     events = []
     replay_started = asyncio.Event()
@@ -209,6 +221,14 @@ async def test_plan_retry_and_next_account_read_their_own_config(
         await asyncio.wait_for(manager.stop(uid), timeout=5)
     await asyncio.wait_for(run.accomplish.wait(), timeout=10)
 
+    if missing:
+        assert template.exists() == (outcome == "inject_failed")
+        assert observed == [] and "replay" not in events
+        assert native.read_text() == "native"
+        assert not script.is_locked and weekly_account.data.proxy_times == 0
+        assert "周轮换" in (await only_error_record(start_day)).log_content
+        return
+
     if outcome != "success":
         assert events.count("replay") == 1
         second_launch = events.index("launch", events.index("launch") + 1)
@@ -254,7 +274,7 @@ async def only_error_record(start):
 
 @pytest.mark.parametrize("inherit", [False, True])
 async def test_removed_device_only_fails_accounts_that_need_it(
-    scheduler, plan, tmp_path, monkeypatch, inherit
+    scheduler, weekly_account, tmp_path, monkeypatch, inherit
 ):
     from app.core import Config
     from app.models.config.game import GameDeviceEntry, GameEntry
@@ -307,10 +327,10 @@ async def test_removed_device_only_fails_accounts_that_need_it(
     missing_day = await worker_for(first)
     await missing_day.run()
     assert missing_day.user_info.status == "跳过"
-    assert "计划表尚未配置" in missing_day.user_info.result
-    assert first.data.proxy_times == 0 and not plan.is_locked
+    assert "周轮换配置尚未保存" in missing_day.user_info.result
+    assert first.data.proxy_times == 0
 
-    first.info.plan_id = "-"
+    first.weekly.enabled = False
     first.data.last_proxy_date = datetime.now(UTC4)
     first.data.proxy_times = 1
     await first.commit()
@@ -349,7 +369,7 @@ async def test_removed_device_only_fails_accounts_that_need_it(
 
 @pytest.mark.parametrize("reason", ["ConfigPath未配置", "脚本启动失败"])
 async def test_crash_keeps_reason_and_one_history_record(
-    scheduler, plan, reason, tmp_path, monkeypatch
+    scheduler, weekly_account, reason, tmp_path, monkeypatch
 ):
     _, scripts, _, sid = scheduler
     script = scripts[sid]
@@ -391,7 +411,7 @@ async def test_crash_keeps_reason_and_one_history_record(
         (TaskMode.SCRIPT_VIEW, "timeout", "account"),
     ],
 )
-@pytest.mark.parametrize("base", ["native", "independent"])
+@pytest.mark.parametrize("base", ["native", "independent", "weekly"])
 async def test_general_native_session_restores_external_config(
     scheduler,
     isolated_app_paths,
@@ -407,7 +427,12 @@ async def test_general_native_session_restores_external_config(
     manager, scripts, _, sid = scheduler
     script = scripts[sid]
     uid = next(iter(script.users.keys()))
-    script.users[uid].info.mode = base
+    if base == "weekly":
+        script.users[uid].info.mode = "native"
+        script.users[uid].weekly.enabled = True
+        script.users[uid].weekly.edit_day = "Friday"
+    else:
+        script.users[uid].info.mode = base
     await script.users[uid].commit()
     native_source = base == "native" and mode == TaskMode.SCRIPT_CONFIG
     monkeypatch.chdir(isolated_app_paths.work_path)
@@ -425,10 +450,17 @@ async def test_general_native_session_restores_external_config(
     )
     saved.parent.mkdir(parents=True)
     saved.write_text("account")
+    fixed = saved
+    if base == "weekly" and mode == TaskMode.SCRIPT_CONFIG:
+        saved = fixed.parents[1] / "Weekly" / "Friday" / "ConfigFile" / native.name
+        saved.parent.mkdir(parents=True)
+        saved.write_text("Friday")
     launched = asyncio.Event()
 
     async def launch(*args, **kwargs):
-        assert native.read_text() == ("original" if native_source else "account")
+        assert native.read_text() == (
+            "original" if native_source else "Friday" if saved != fixed else "account"
+        )
         native.write_text("edited")
         launched.set()
 
@@ -445,7 +477,11 @@ async def test_general_native_session_restores_external_config(
     assert native.read_text() == (
         "edited" if native_source and action == "save" else "original"
     )
-    assert saved.read_text() == ("account" if native_source else expected)
+    if fixed != saved:
+        assert fixed.read_text() == "account"
+        assert saved.read_text() == ("edited" if action == "save" else "Friday")
+    else:
+        assert saved.read_text() == ("account" if native_source else expected)
     assert run.task_info.script_list[0].user_list[0].status == (
         "已取消" if action == "timeout" else "完成"
     )

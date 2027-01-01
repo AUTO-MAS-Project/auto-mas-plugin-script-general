@@ -13,3 +13,15 @@ export async function scriptRequest<T>(
   }
   return response.data
 }
+
+/** 在表单自己的输入提交守卫之后注册。已暂存的改动尚未落盘时也要保留托管。 */
+export function registerSetupCancellation(panel: PluginPanelContext) {
+  if (panel.target.kind !== 'setup') return
+  const initial = JSON.stringify(panel.values.value)
+  return panel.registerBeforeLeave?.(async ({ signal }) => {
+    if (signal.aborted) return false
+    if (panel.locked.value || initial !== JSON.stringify(panel.values.value)) return true
+    await scriptRequest(panel, 'POST', 'setup/cancel')
+    return true
+  })
+}

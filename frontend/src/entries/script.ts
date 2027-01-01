@@ -1,4 +1,4 @@
 import '../styles/panel.css'
-import ScriptPage from '../pages/ScriptPage.vue'
+import ScriptEntry from '../pages/ScriptEntry.vue'
 
-export default ScriptPage
+export default ScriptEntry

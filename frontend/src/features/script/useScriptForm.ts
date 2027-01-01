@@ -1,5 +1,5 @@
 import { provideLogPreview } from './logPreview'
-import { scriptRequest } from './scriptRequest'
+import { registerSetupCancellation, scriptRequest } from './scriptRequest'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -68,6 +68,7 @@ export function useScriptForm(panel: PluginPanelContext) {
   }
 
   panel.registerBeforeLeave?.(() => persist(sync.unsaved()), { checkpoint: true })
+  registerSetupCancellation(panel)
 
   function handleChange(group: string, field: string, value: unknown) {
     if (!Object.hasOwn(values, group) || !Object.hasOwn(values[group], field))

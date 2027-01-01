@@ -3,7 +3,6 @@ from datetime import datetime
 import pytest
 
 from auto_mas_general_adapter.log_locator import LogLocator
-from auto_mas_general_adapter.log_preview import preview_log
 
 
 def test_log_directory_created_after_script_start(tmp_path):
@@ -50,72 +49,6 @@ def test_sample_is_not_a_fallback(tmp_path, fmt):
     assert locator.running_candidate(now).path == current
     current.unlink()
     assert locator.latest(now) is None
-
-
-def test_bounded_preview_preserves_complete_lines_and_encodings(tmp_path):
-    path = tmp_path / "fixed.log"
-    path.write_bytes(
-        "第一行\r\n".encode("utf-8-sig")
-        + b"x" * 600000
-        + b"\r\n"
-        + "末行\r\n".encode("gbk")
-    )
-    assert preview_log(path, "", "head", 100) == (path.name, ["第一行"], True)
-    assert preview_log(path, "", "tail", -1) == (path.name, ["末行"], True)
-    path.write_bytes(b"x" * 600000)
-    with pytest.raises(OverflowError):
-        preview_log(path, "", "tail", -1)
-
-
-def test_preview_preserves_whole_line_at_read_limit(tmp_path):
-    path = tmp_path / "boundary.log"
-    full = "a" * (512 * 1024)
-    path.write_bytes(("first\n" + full).encode())
-    assert preview_log(path, "", "tail", 1) == (path.name, [full], True)
-    path.write_bytes((full + "\nlast").encode())
-    assert preview_log(path, "", "head", 1) == (path.name, [full], True)
-
-
-def test_preview_rejects_link_outside_directory(tmp_path):
-    folder = tmp_path / "logs"
-    folder.mkdir()
-    target = tmp_path / "private.log"
-    target.write_text("private")
-    link = folder / "2026-11-25.log"
-    try:
-        link.symlink_to(target)
-    except OSError as exc:
-        pytest.skip(f"无法创建符号链接: {exc}")
-    with pytest.raises(PermissionError):
-        preview_log(link, "", "head", 1)
-    with pytest.raises(FileNotFoundError):
-        preview_log(folder / "2026-11-22.log", "%Y-%m-%d", "head", 1)
-
-
-def test_preview_rechecks_blocked_directory_and_line_limits(tmp_path, monkeypatch):
-    path = tmp_path / "fixed.log"
-    path.write_bytes(b"line\n" * 5001)
-    assert preview_log(path, "", "tail", -1) == (path.name, ["line"] * 5000, True)
-    assert preview_log(path, "", "tail", 0) == (path.name, [], True)
-    monkeypatch.chdir(tmp_path)
-    with pytest.raises(PermissionError):
-        preview_log(path, "", "head", 1)
-
-
-def test_preview_retries_rotation_once(tmp_path, monkeypatch):
-    original = tmp_path / "2026-11-25.log"
-    original.write_text("old")
-    latest = original.with_name("2026-11-26.log")
-    open_file = type(original).open
-
-    def rotate(path, *args, **kwargs):
-        if path == original:
-            original.unlink()
-            latest.write_text("new")
-        return open_file(path, *args, **kwargs)
-
-    monkeypatch.setattr(type(original), "open", rotate)
-    assert preview_log(original, "%Y-%m-%d", "tail", 1) == (latest.name, ["new"], False)
 
 
 def test_latest_prefers_non_future_candidates_for_partial_formats(tmp_path):

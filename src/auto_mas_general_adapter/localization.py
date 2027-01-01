@@ -1,4 +1,4 @@
-"""通用脚本的计划选项和任务统计文案。"""
+"""通用脚本的任务统计文案。"""
 
 import json
 from dataclasses import replace
@@ -28,11 +28,9 @@ def _statistics_text():
         path = Config.config_path / "frontend_config.json"
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
-        return DEFAULT_TEXT
+        document = {}
     locale = document.get("language") if isinstance(document, dict) else None
-    if not isinstance(locale, str):
-        return DEFAULT_TEXT
-    labels = messages(locale)
+    labels = messages(locale if isinstance(locale, str) else "zh-CN")
     fields = ("stats_title", "stats_start", "stats_end", "stats_result", "stats_done")
     return replace(
         DEFAULT_TEXT,

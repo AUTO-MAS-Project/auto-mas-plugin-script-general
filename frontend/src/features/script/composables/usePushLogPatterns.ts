@@ -6,7 +6,7 @@ export type PushLogPatternType = 'split' | 'regex' | 'multiline'
 
 export interface PushLogPattern {
   type: PushLogPatternType
-  /** 规则标题（供分享站展示/说明），留空时前端按 规则1/规则2 兜底 */
+  /** 规则标题（供数据中心展示/说明），留空时前端按 规则1/规则2 兜底 */
   name?: string
   /** 单条规则启用/停用开关：停用时保留配置但不参与采集 */
   enabled?: boolean

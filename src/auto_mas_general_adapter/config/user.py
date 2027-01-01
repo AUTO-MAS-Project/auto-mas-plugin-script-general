@@ -1,10 +1,9 @@
-"""通用账号。旧账号的 Base 优先于更早的 Mode，Fixed 对应宿主的无计划选项。"""
+"""通用账号。旧账号的 Base 优先于更早的 Mode。"""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, ClassVar, Literal, Self
-from uuid import UUID
+from typing import Annotated, ClassVar, Literal
 
 from auto_mas_core import (
     AccountGameBinding,
@@ -16,24 +15,21 @@ from auto_mas_core import (
     UserEntry,
     Virtual,
     collection,
-    config_manager,
-    select,
     ui,
     virtual_field,
 )
-from auto_mas_core.host.config import legacy, ref, tz
+from auto_mas_core.host.config import legacy, tz
 from auto_mas_core.host.config_hints import (
     migrate_legacy_collections,
-    migrate_legacy_fields,
 )
 from auto_mas_core.host.config_types import FilePath, WindowsNameString
 from auto_mas_core.host.models_config_queue import Webhook
 from auto_mas_core.host.models_config_shared import none_as
 from auto_mas_core.host.utils import is_remote_request
 from auto_mas_core.utils import UTC4, constants
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, model_validator
 
-from .plan import UniversalPlanConfig
+from ..weekly import Weekday
 
 
 class GeneralUserConfig(UserEntry):
@@ -95,22 +91,8 @@ class GeneralUserConfig(UserEntry):
         script_before_task: Annotated[
             FilePath, legacy(group="Info", name="ScriptBeforeTask")
         ] = Field(default=None, description="任务前脚本路径")
-        plan_id: Annotated[
-            UUID | str,
-            select(option_source="plans", depends_on={"configUid": "$uid"}),
-            legacy(
-                group="Info",
-                name="PlanMode",
-                convert=lambda value: "-" if value == "Fixed" else value,
-            ),
-            ref(
-                "PlanConfig",
-                default="-",
-                allow_values=("-",),
-                entry_types=(UniversalPlanConfig,),
-                display_field="info.name",
-            ),
-        ] = Field(default="-", description="固定配置或通用脚本计划表")
+        # SDK 基类预留的引用字段不参与本专项的编辑和执行。
+        plan_id: ClassVar[None] = None
         # General 的三种来源与宿主通用枚举不同。缺省值用于还原旧账号，
         # 新账号的来源由专项声明的 new_user_defaults 指定。
         mode: Annotated[
@@ -120,14 +102,13 @@ class GeneralUserConfig(UserEntry):
         ] = Field(default="independent", description="配置来源")
         config_path: Virtual[str] = None
 
-        @field_validator("plan_id")
-        @classmethod
-        def _plan_reference(cls, value: UUID | str) -> UUID | str:
-            # 宿主持久化引用时会先转成字符串，运行时只允许有效的 UUID 或固定配置。
-            if isinstance(value, UUID) or value == "-":
-                return value
-            return UUID(value)
+    class Weekly(ConfigGroup):
+        enabled: bool = Field(default=False, description="周轮换")
+        edit_day: Weekday = Field(default="Monday", description="编辑星期")
+        reset_hour: int = Field(default=4, ge=0, le=23, description="本地换日小时")
+        reset_minute: int = Field(default=0, ge=0, le=59, description="本地换日分钟")
 
+    weekly: Weekly = Field(default_factory=Weekly)
     info: InfoFields = Field(default_factory=InfoFields)
 
     class NotifyFields(UserEntry.Notify):
@@ -159,23 +140,9 @@ class GeneralUserConfig(UserEntry):
     async def _activate_from_payload(self, payload, *, regenerate_uuids=False):
         payload = type(self)._prepare_input(payload)
         if regenerate_uuids:
-            # 日期副本归属于原托管的原账号，复制时从固定配置开始。
-            payload = migrate_legacy_fields(type(self), payload)
-            payload["info"] = {**payload.get("info", {}), "plan_id": "-"}
+            # 复制账号不复制外部文件，避免新账号误用原账号的轮换。
+            payload = {**payload, "weekly": {}}
         await super()._activate_from_payload(payload, regenerate_uuids=regenerate_uuids)
-
-    async def update(self, other: Self, *, check_visibility: bool = True) -> None:
-        async with config_manager.transaction():
-            if "plan_id" in other.info.model_fields_set and other.info.plan_id != "-":
-                plan = Config.PlanConfig.get(other.info.plan_id)
-                owner = self.parent.parent if self.parent is not None else None
-                if (
-                    not isinstance(plan, UniversalPlanConfig)
-                    or owner is None
-                    or plan.info.script_id != owner.uid
-                ):
-                    raise ValueError("通用脚本计划表不属于当前脚本")
-            await super().update(other, check_visibility=check_visibility)
 
     @virtual_field("info.config_path")
     def _config_path(self) -> str:

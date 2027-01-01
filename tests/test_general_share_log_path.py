@@ -73,6 +73,7 @@ async def test_log_template_uses_recipient_local_appdata(tmp_path, monkeypatch):
         monkeypatch.setattr(os.path, "expandvars", ntpath.expandvars)
     center.download_template.return_value = exported
     await service.import_script_from_share(uid, "template", None)
+    center.download_template.assert_awaited_once_with("template", None)
     imported = store.update_script.await_args.args[1]
     assert imported.script.log_path == receiver / relative
     assert imported.script.log_path_format == "%Y-%m-%d"

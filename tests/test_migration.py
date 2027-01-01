@@ -96,9 +96,9 @@ async def test_general_status_survives_reload(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "info", [{"plan_id": None}, {"plan_id": "invalid"}, "not a group"]
+    "weekly", [{"edit_day": "Day1"}, {"reset_hour": 24}, {"reset_minute": -1}]
 )
-async def test_general_invalid_plan_update_uses_field_validation(info, monkeypatch):
+async def test_invalid_weekly_settings(weekly, monkeypatch):
     from app.core import Config
     from pydantic import ValidationError
 
@@ -110,19 +110,16 @@ async def test_general_invalid_plan_update_uses_field_validation(info, monkeypat
     uid = users.add(GeneralUserConfig)
     await users.commit()
     monkeypatch.setattr(Config, "ScriptConfig", scripts)
-    with pytest.raises(ValidationError, match="info"):
-        await Config.update_user(str(sid), str(uid), {"info": info})
-    assert users[uid].info.plan_id == "-"
+    with pytest.raises(ValidationError, match="weekly"):
+        await Config.update_user(str(sid), str(uid), {"weekly": weekly})
+    assert not users[uid].weekly.enabled
 
 
-def test_legacy_json_conversion_keeps_nested_users_and_ownership():
+def test_legacy_json_conversion_keeps_nested_users():
     from app.core.config.upgrade import convert_legacy
-
-    from auto_mas_general_adapter.config import UniversalPlanConfig
 
     sid, uid, pid = [str(uuid4()) for _ in range(3)]
     scripts = ConfigCollection.build([GeneralConfig])
-    plans = ConfigCollection.build([UniversalPlanConfig])
 
     def old(key, kind, data):
         return {"instances": [{"uid": key, "type": kind}], key: data}
@@ -153,25 +150,9 @@ def test_legacy_json_conversion_keeps_nested_users_and_ownership():
         ),
         scripts,
     )["data"][sid]
-    plan = convert_legacy(
-        old(
-            pid,
-            "UniversalPlanConfig",
-            {
-                "Info": {
-                    "Name": "旧计划",
-                    "ScriptId": sid,
-                    "ResetHour": 0,
-                    "ResetMinute": 0,
-                },
-            },
-        ),
-        plans,
-    )["data"][pid]
     assert script["info"]["name"] == "旧托管"
     assert script["run"]["proxy_times_limit"] == 0
     assert script["script"]["config_path_mode"] == "Folder"
     account = script["users"]["data"][uid]["info"]
     assert account["name"] == "旧账号" and not account["enabled"]
-    assert account["remained_day"] == 0 and str(account["plan_id"]) == pid
-    assert str(plan["info"]["script_id"]) == sid and plan["info"]["reset_hour"] == 0
+    assert account["remained_day"] == 0

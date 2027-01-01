@@ -8,11 +8,10 @@ import { generalLogPathRelation, pathUtils } from '../src/features/script/paths.
 const root = new URL('../../src/auto_mas_general_adapter/ui/', import.meta.url)
 const { pages, bindings } = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8'))
 
-for (const surface of ['script', 'user', 'plan']) {
+for (const surface of ['script', 'setup', 'user']) {
   test('loads ' + surface + ' from its declared panel binding', () => {
     const binding = bindings.find(entry => entry.surface === surface)
-    if (surface === 'plan') assert.equal(binding.planType, 'UniversalPlanConfig')
-    else assert.equal(binding.scriptType, 'General')
+    assert.equal(binding.scriptType, 'General')
     const { web } = pages[binding.page]
     assert.equal(web.panelApi, 2)
     const js = readFileSync(new URL(web.entry, root), 'utf8')
@@ -99,7 +98,7 @@ import { readPreview } from '../src/features/script/logPreview.ts'
 
 test('portal styles do not require the editor root and each locale contains all panel keys', () => {
   const keys = new Set()
-  for (const surface of ['script', 'user', 'plan']) {
+  for (const surface of ['script', 'setup', 'user']) {
     const web = pages[surface].web
     const source = readFileSync(new URL(web.entry, root), 'utf8')
     assert.doesNotMatch(source, /\bcore\.(?:edit|plan|scheduler|common)\./)
