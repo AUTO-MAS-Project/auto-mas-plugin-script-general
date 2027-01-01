@@ -7,18 +7,18 @@ from pathlib import Path
 from typing import Any, Literal, Optional
 from uuid import UUID
 
-from auto_mas_core import Config, plugin_route
-from auto_mas_core.host.services import ConfigCenter, ConfigCenterError
+from auto_mas_core import Config, config_manager, data_center, plugin_route
+from auto_mas_core.data_center import DataCenterError
 from auto_mas_core.host.utils import is_remote_request
 from auto_mas_core.utils import debug_pattern, get_logger
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .config import GeneralConfig, GeneralUserConfig, UniversalPlanConfig
-from .localization import messages
+from . import template_center
+from .config import GeneralConfig, GeneralUserConfig
 from .sharing import general_share_service
-from .universal_plan import configured_days
+from .weekly import WEEKDAYS, configured, day_directory
 
 PLUGIN_ID = "general_adapter"
 router = APIRouter(prefix=f"/api/plugin/{PLUGIN_ID}/editor", include_in_schema=False)
@@ -38,16 +38,8 @@ def _authorize(request: Request, entry: Any, page: str) -> None:
         raise HTTPException(409, "插件界面已失效，请重新打开")
 
 
-def _plan_options(script_id: UUID) -> list[dict[str, str]]:
-    return [
-        {"label": plan.info.name, "value": str(plan.uid)}
-        for plan in Config.PlanConfig.values()
-        if isinstance(plan, UniversalPlanConfig) and plan.info.script_id == script_id
-    ]
-
-
-@router.get("/user/{script_id}/{user_id}/plans")
-async def user_plans(request: Request, script_id: UUID, user_id: UUID) -> dict:
+@router.get("/user/{script_id}/{user_id}/weekly")
+async def user_weekly(request: Request, script_id: UUID, user_id: UUID) -> dict:
     if request.headers.get("x-plugin-ui-script") != str(
         script_id
     ) or request.headers.get("x-plugin-ui-user") != str(user_id):
@@ -57,27 +49,22 @@ async def user_plans(request: Request, script_id: UUID, user_id: UUID) -> dict:
     if not isinstance(user, GeneralUserConfig):
         raise HTTPException(404, "找不到通用脚本账号")
     _authorize(request, user, "user")
+    account = Config.data_path / str(script_id) / str(user_id)
+
+    def status():
+        return [
+            day
+            for day in WEEKDAYS
+            if configured(
+                day_directory(account, day),
+                script.script.config_path,
+                script.script.config_path_mode,
+            )
+        ]
+
     return {
         "scriptName": script.info.name,
-        "options": _plan_options(script_id),
-    }
-
-
-@router.get("/plan/{plan_id}")
-async def plan_state(request: Request, plan_id: UUID) -> dict:
-    plan = Config.PlanConfig.get(plan_id)
-    if not isinstance(plan, UniversalPlanConfig):
-        raise HTTPException(404, "找不到通用脚本计划表")
-    _authorize(request, plan, "plan")
-    owner = (
-        Config.ScriptConfig.get(plan.info.script_id) if plan.info.script_id else None
-    )
-    if not isinstance(owner, GeneralConfig):
-        raise HTTPException(404, "找不到计划表所属托管")
-    return {
-        "scriptName": owner.info.name,
-        "locked": owner.is_locked,
-        "configuredDays": configured_days(str(plan_id)),
+        "configuredDays": await asyncio.to_thread(status),
     }
 
 
@@ -90,16 +77,31 @@ def _script(request: Request, script_id: UUID) -> GeneralConfig:
     script = Config.ScriptConfig.get(script_id)
     if not isinstance(script, GeneralConfig):
         raise HTTPException(404, "找不到通用脚本")
-    _authorize(request, script, "script")
+    page = request.headers.get("x-plugin-ui-page")
+    _authorize(request, script, "setup" if page == "setup" else "script")
     return script
 
 
+class TemplateQuery(BaseModel):
+    page: int = Field(default=1, ge=1)
+    keyword: str = Field(default="", max_length=256)
+
+
+class TemplateSelection(BaseModel):
+    configKey: str = Field(min_length=1, max_length=256)
+    versionNo: int | None = Field(default=None, ge=1)
+
+
 class TemplateName(BaseModel):
-    configName: str = Field(min_length=1, max_length=64)
+    # 更新时直接使用数据中心已有资源名，和网页上传的显示名上限一致。
+    configName: str = Field(min_length=1, max_length=255)
 
 
 class TemplateUpload(TemplateName):
-    description: str = Field(min_length=1, max_length=500)
+    username: str = Field(min_length=1)
+    fileId: int | None = Field(default=None, gt=0)
+    changeNote: str = Field(default="", max_length=500)
+    description: str = Field(default="", max_length=500)
     acknowledged: bool = False
 
 
@@ -110,7 +112,7 @@ class PushLogPattern(BaseModel):
 
     type: Literal["split", "regex", "multiline"] = Field(..., description="匹配类型")
     name: Optional[str] = Field(
-        default=None, description="规则标题（供分享站展示/说明）"
+        default=None, description="规则标题（供数据中心展示/说明）"
     )
     enabled: Optional[bool] = Field(
         default=None, description="单条规则启用/停用开关：停用时保留配置但不参与采集"
@@ -224,28 +226,6 @@ def _current_script(request: Request) -> GeneralConfig:
 class PanelRoutes:
     """固定路径由插件网关分发，面板标识由宿主注入。"""
 
-    @plugin_route("/options/plans")
-    async def plan_options(self, request: Request):
-        # 声明式表单只传账号 UID，按真实父级筛选，不接受调用方自报的托管。
-        try:
-            uid = UUID(request.query_params.get("configUid", ""))
-        except ValueError as exc:
-            raise HTTPException(400, "账号 ID 无效") from exc
-        for script in Config.ScriptConfig.values():
-            if isinstance(script, GeneralConfig) and script.users.get(uid) is not None:
-                locale = request.query_params.get("locale", "zh-CN")
-                labels = await asyncio.to_thread(messages, locale)
-                fixed = labels["plugins.general_adapter.config.info.plan_id.options.-"]
-                return {
-                    "code": 200,
-                    "status": "success",
-                    "data": [
-                        {"label": fixed, "value": "-"},
-                        *_plan_options(script.uid),
-                    ],
-                }
-        raise HTTPException(404, "找不到通用脚本账号")
-
     @plugin_route("/env")
     async def environment(self, request):
         _current_script(request)
@@ -259,43 +239,79 @@ class PanelRoutes:
         body = await _body(request, PathSelection)
         return {"status": await asyncio.to_thread(validate_path, script, body)}
 
-    @plugin_route("/share/auth/status", methods=["POST"])
-    @plugin_route("/share/auth/start", methods=["POST"])
-    @plugin_route("/share/auth/poll", methods=["POST"])
-    @plugin_route("/share/auth/cancel", methods=["POST"])
-    async def share_auth(self, request):
-        script = _current_script(request)
-        action = request.url.path.rstrip("/").rsplit("/", 1)[-1]
+    @plugin_route("/share/mine", methods=["POST"])
+    async def my_shared_templates(self, request):
+        _current_script(request)
+        query = await _body(request, TemplateQuery)
         try:
-            if action == "start":
-                if script.is_locked:
-                    raise HTTPException(409, "脚本正在运行，无法发起分享授权")
-                status = {
-                    "status": "pending",
-                    **await ConfigCenter.start_authorization(),
-                }
-            elif action == "poll":
-                status = await ConfigCenter.poll_authorization()
-            else:
-                if action == "cancel":
-                    await ConfigCenter.cancel_authorization()
-                status = ConfigCenter.get_status()
-        except ConfigCenterError as exc:
+            return await data_center.list_my_files(
+                category_key=template_center.CATEGORY_KEY,
+                page=query.page,
+                keyword=query.keyword,
+                page_size=20,
+            )
+        except DataCenterError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from exc
+
+    @staticmethod
+    def _setup_script(request: Request) -> GeneralConfig:
+        if request.headers.get("x-plugin-ui-page") != "setup":
+            raise HTTPException(403, "请在创建向导中操作")
+        script = _current_script(request)
+        if script.users:
+            raise HTTPException(409, "已有账号，不能重新导入初始配置")
+        return script
+
+    @plugin_route("/setup/cancel", methods=["POST"])
+    async def cancel_setup(self, request):
+        """只清理本次运行中新建且无人使用的空白托管。"""
+        if request.headers.get("x-plugin-ui-page") != "setup":
+            raise HTTPException(403, "请在创建向导中操作")
+        async with config_manager.transaction(new_boundary=True):
+            script = _current_script(request)
+            uid = script.uid
+            if (
+                script._setup_initial is None
+                or script.is_locked
+                or script.users
+                or script._setup_initial != script._setup_snapshot()
+                or str(uid) in Config.setting.DesktopSession.StartOnOpen
+                or any(
+                    item.Info.ScriptId == uid
+                    for queue in Config.QueueConfig.values()
+                    for item in queue.QueueItem.values()
+                )
+            ):
+                return {"discarded": False}
+            await Config.del_script(str(uid))
+        return {"discarded": True}
+
+    @plugin_route("/templates/list", methods=["POST"])
+    async def list_templates(self, request):
+        self._setup_script(request)
+        body = await _body(request, TemplateQuery)
+        try:
+            items, pagination = await template_center.list_templates(
+                body.page, 10, body.keyword.strip() or None
+            )
+        except DataCenterError as exc:
             raise HTTPException(400, str(exc)) from exc
-        # 限制响应字段，设备凭据和令牌只留在配置中心客户端。
-        fields = (
-            "status",
-            "username",
-            "displayName",
-            "userCode",
-            "verificationUri",
-            "interval",
-            "message",
-        )
-        return JSONResponse(
-            {k: status[k] for k in fields if k in status},
-            headers={"Cache-Control": "no-store"},
-        )
+        return {"items": items, **pagination}
+
+    @plugin_route("/templates/import", methods=["POST"])
+    async def import_template(self, request):
+        body = await _body(request, TemplateSelection)
+        script = self._setup_script(request)
+        if script.is_locked:
+            raise HTTPException(409, "托管已锁定")
+        before = script._setup_snapshot()
+        try:
+            await general_share_service.import_script_from_share(
+                str(script.uid), body.configKey, body.versionNo
+            )
+        except (DataCenterError, ValueError, RuntimeError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True, "changed": before != script._setup_snapshot()}
 
     @plugin_route("/share/inspect", methods=["POST"])
     async def inspect_template(self, request):
@@ -309,15 +325,25 @@ class PanelRoutes:
     @plugin_route("/share/upload", methods=["POST"])
     async def upload_template(self, request):
         body = await _body(request, TemplateUpload)
+        if body.fileId is None and not body.description.strip():
+            raise HTTPException(422, "请填写配置描述")
+        if body.fileId is not None and not body.changeNote.strip():
+            raise HTTPException(422, "请填写版本更新说明")
         script = _current_script(request)
         if script.is_locked:
             raise HTTPException(409, "脚本正在运行，无法上传配置")
         try:
             await general_share_service.upload_script_to_share(
-                str(script.uid), body.configName, body.description, body.acknowledged
+                str(script.uid),
+                body.configName,
+                body.description,
+                body.acknowledged,
+                username=body.username,
+                file_id=body.fileId,
+                change_note=body.changeNote,
             )
-        except ConfigCenterError as exc:
-            raise HTTPException(400, str(exc)) from exc
+        except DataCenterError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from exc
         return {"ok": True}
 
     @plugin_route("/debug-pattern", methods=["POST"])

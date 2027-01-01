@@ -5,27 +5,45 @@
       "web": {
         "entry": "script.js",
         "panelApi": 2,
-        "styles": ["script.css"]
+        "styles": [
+          "script.css"
+        ]
       }
     },
     "user": {
       "web": {
         "entry": "user.js",
         "panelApi": 2,
-        "styles": ["user.css"]
+        "styles": [
+          "user.css"
+        ]
       }
     },
-    "plan": {
+    "setup": {
       "web": {
-        "entry": "plan.js",
+        "entry": "script.js",
         "panelApi": 2,
-        "styles": ["plan.css"]
+        "styles": [
+          "script.css"
+        ]
       }
     }
   },
   "bindings": [
-    { "surface": "script", "scriptType": "General", "page": "script" },
-    { "surface": "user", "scriptType": "General", "page": "user" },
-    { "surface": "plan", "planType": "UniversalPlanConfig", "page": "plan" }
+    {
+      "surface": "script",
+      "scriptType": "General",
+      "page": "script"
+    },
+    {
+      "surface": "setup",
+      "scriptType": "General",
+      "page": "setup"
+    },
+    {
+      "surface": "user",
+      "scriptType": "General",
+      "page": "user"
+    }
   ]
 }

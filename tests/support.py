@@ -35,17 +35,3 @@ async def create_runtime_tree(*, script_id="script", user_id="user"):
     await script.users.commit()
     await root.set_current_index(0)
     return root, script, script.users[uid]
-
-
-async def create_plan(sid, **fields):
-    """构造插件计划，建表 API 的别名与归属校验在宿主的配套包验收中覆盖。"""
-    from app.core import Config
-
-    from auto_mas_general_adapter.config.plan import UniversalPlanConfig
-
-    plans = Config.PlanConfig
-    uid = plans.add(
-        UniversalPlanConfig, payload={"info": {**fields, "script_id": str(sid)}}
-    )
-    await plans.commit()
-    return uid, plans[uid]

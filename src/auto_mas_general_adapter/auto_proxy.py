@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional, Protocol
 
-from auto_mas_core import Config, History, LogRecord
+from auto_mas_core import History, LogRecord
 from auto_mas_core.adapters.script import (
     AutoProxyWorker,
     begin_attempt,
@@ -74,7 +74,7 @@ from .localization import statistics_payload
 from .log_locator import LogLocator
 from .log_protocol import parse_marker
 from .tools.backup_archive import mas_config_dir
-from .universal_plan import plan_directory, save_plan_config
+from .weekly import configured, current_day, day_directory
 
 logger = get_logger("通用脚本自动代理")
 
@@ -146,8 +146,7 @@ class AutoProxyTask(AutoProxyWorker):
         self.run_complete = False
         self.check_result = "-"
         self.use_mas_config = True
-        self._plan = None
-        self._ticket = None
+        self.weekly = False
 
     async def prepare(self):
         game = self.script_config.game_options
@@ -174,31 +173,15 @@ class AutoProxyTask(AutoProxyWorker):
         self.script_config_path = script_config_path
 
         script_id = self.script_info.script_id
-        plan_id = self.cur_user_config.info.plan_id
-        self.plan_template_dir: Path | None = None
-        if plan_id == "-":
-            self.mas_config_dir = mas_config_dir(script_id, str(self.cur_user_uid))
-        else:
-            plan = Config.PlanConfig[plan_id]
-            self._plan = plan
-            self._ticket = await plan.lock_s()
-            if Config.PlanConfig.get(plan_id) is not plan or plan.deleted:
-                raise ValueError("通用计划已删除或替换")
-            self.plan_template_dir = plan_directory(
-                data_path=Config.data_path, plan=plan, script_id=script_id
-            )
-            # 重试跨过换日时间也要使用本账号开始时选中的模板与副本。
-            self.mas_config_dir = plan_directory(
-                data_path=Config.data_path,
-                plan=plan,
-                script_id=script_id,
-                day=self.plan_template_dir.parent.name,
-                user_id=str(self.cur_user_uid),
-                runtime=True,
-            )
+        self.mas_config_dir = mas_config_dir(script_id, str(self.cur_user_uid))
+        rotation = self.cur_user_config.weekly
+        self.weekly = rotation.enabled
+        if self.weekly:
+            # 账号开始时确定星期，跨换日的重试继续使用同一份模板。
+            day = current_day(rotation.reset_hour, rotation.reset_minute)
+            self.mas_config_dir = day_directory(self.mas_config_dir.parent, day)
         self.use_mas_config = (
-            self.plan_template_dir is not None
-            or read_config_base(self.cur_user_config) != CONFIG_BASE_NATIVE
+            self.weekly or read_config_base(self.cur_user_config) != CONFIG_BASE_NATIVE
         )
         self.check_result = "-"
         # 这几项同样在 prepare 后段才建立。准备阶段中途失败时收尾照样会读它们：
@@ -212,16 +195,17 @@ class AutoProxyTask(AutoProxyWorker):
         self._push_log_processed = 0
         self._process_seen = False
 
+    def _missing_weekly_config(self) -> bool:
+        return self.weekly and not configured(
+            self.mas_config_dir,
+            self.script_config_path,
+            self.script_config.script.config_path_mode,
+        )
+
     async def _check_account(self) -> str:
-        if self.plan_template_dir is not None:
-            ready = (
-                (self.plan_template_dir / self.script_config_path.name).is_file()
-                if self.script_config.script.config_path_mode == "File"
-                else self.plan_template_dir.is_dir()
-            )
-            if not ready:
-                await self.cur_user_item.set_state(status="跳过")
-                return "当天的通用脚本计划表尚未配置，跳过本次运行"
+        if self._missing_weekly_config():
+            await self.cur_user_item.set_state(status="跳过")
+            return "账号当天的周轮换配置尚未保存，跳过本次运行"
 
         # 单独运行脚本是用户主动指定的一次性运行，不受单日代理次数上限约束
         if (
@@ -248,11 +232,7 @@ class AutoProxyTask(AutoProxyWorker):
             await self.cur_user_item.set_state(status="异常")
             return "账号绑定的设备已失效，请恢复设备或重新选择"
 
-        if (
-            self.plan_template_dir is None
-            and self.use_mas_config
-            and not self.mas_config_dir.is_dir()
-        ):
+        if not self.weekly and self.use_mas_config and not self.mas_config_dir.is_dir():
             # MAS 侧还没为该账号存过配置（新建账号后直接跑自动代理）：不判异常、
             # 不阻断任务，只提示。下发环节会跳过、让脚本用它自己已有的配置，与
             # ScriptConfig.set_general 同口径 —— 这里一旦 return，跳过逻辑就永远
@@ -368,12 +348,6 @@ class AutoProxyTask(AutoProxyWorker):
         )
 
         self.run_complete = False
-        if self.plan_template_dir is not None:
-            save_plan_config(
-                source=self.plan_template_dir,
-                destination=self.mas_config_dir,
-                mode="Folder",
-            )
 
     def _resolve_log_file_path(self) -> Path:
         return self.script_log_path
@@ -504,7 +478,11 @@ class AutoProxyTask(AutoProxyWorker):
                     await self.handle_pre_script_error("游戏/模拟器启动失败", e)
                     continue
 
-            await self.set_general()
+            if not await self.set_general():
+                await self.handle_pre_script_error(
+                    "当天的周轮换配置已缺失，已停止本账号运行"
+                )
+                return
             logger.info(
                 f"运行脚本任务: {self.script_exe_path}, 参数: {self.script_arguments}"
             )
@@ -655,8 +633,8 @@ class AutoProxyTask(AutoProxyWorker):
         if not self.use_mas_config:
             logger.info("脚本原生配置：跳过回写独立配置")
             return
-        if self.plan_template_dir is not None:
-            logger.info("通用计划模式：运行结果不回写计划配置")
+        if self.weekly:
+            logger.info("周轮换模式：运行结果不回写星期模板")
             return
 
         config_path_mode = self.script_config.script.config_path_mode
@@ -731,8 +709,8 @@ class AutoProxyTask(AutoProxyWorker):
             target, self.script_config.game_options.wait_time
         )
 
-    async def set_general(self) -> None:
-        """配置通用脚本运行参数"""
+    async def set_general(self) -> bool:
+        """本次尝试能否启动脚本。只有固定配置允许回退至原生配置。"""
         logger.info("开始配置脚本运行参数: 自动代理")
 
         # 配置前关闭可能未正常退出的脚本进程
@@ -740,21 +718,27 @@ class AutoProxyTask(AutoProxyWorker):
 
         if not self.use_mas_config:
             logger.info("脚本原生来源配置：跳过写入脚本配置")
-            return
+            return True
 
         mas_config_dir = self.mas_config_dir
-        # 只有固定配置可能被运行回写；计划运行副本由当天模板重新生成。
-        if self.plan_template_dir is None:
+        # 只有固定配置可能被运行回写；周轮换模板只在编辑时保存。
+        if not self.weekly:
             from .tools.backup_archive import archive_mas_runtime_backup
 
             archive_mas_runtime_backup(
                 self.script_info.script_id, str(self.cur_user_uid), mas_config_dir
             )
 
-        if not self.expander.inject_config(mas_config_dir):
+        # 任务前脚本、游戏启动和重试之间，已检查过的文件也可能被移走，目录可能变空。
+        if self._missing_weekly_config() or not self.expander.inject_config(
+            mas_config_dir
+        ):
+            if self.weekly:
+                return False
             logger.warning("MAS 中尚无该账号的配置, 跳过配置下发")
-            return
+            return True
         logger.info("脚本运行参数配置完成: 自动代理")
+        return True
 
     def _format_push_log(
         self,
@@ -1053,13 +1037,9 @@ class AutoProxyTask(AutoProxyWorker):
 
     async def finish(self):
         try:
-            try:
-                await self._save_result()
-            finally:
-                await self.run_user_scripts_after()
+            await self._save_result()
         finally:
-            if self._ticket is not None:
-                await self._plan.unlock(self._ticket)
+            await self.run_user_scripts_after()
 
     @property
     def run_timeout_seconds(self) -> float:

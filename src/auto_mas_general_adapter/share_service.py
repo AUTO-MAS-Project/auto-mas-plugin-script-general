@@ -2,7 +2,7 @@
 #   Copyright © 2025-2026 AUTO-MAS Team
 #   SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""General 模板导入、分享整理与隐私策略；配置和网络能力由宿主注入。"""
+"""通用脚本模板的导入、分享与隐私检查。"""
 
 import os
 import re
@@ -11,12 +11,12 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from auto_mas_core import ConfigEntry
-from auto_mas_core.host.services import ConfigCenterError
+from auto_mas_core.data_center import DataCenterError
 from auto_mas_core.utils import IS_WINDOWS, get_logger
 
 from .config import GeneralConfig
 
-# 配置中心保留原有模板格式。只转换这四组面板设置，
+# 数据中心保留原有模板格式。只转换这四组面板设置，
 # 不能把账号、设备绑定、分身或日后加入的宿主字段随 model_dump 一并发出。
 _TEMPLATE_GROUPS = {
     "Info": "info",
@@ -26,7 +26,7 @@ _TEMPLATE_GROUPS = {
 }
 
 
-# 配置中心的字段名属于独立的分享协议，不能随本地迁移标注的移除而改变。
+# 数据中心的字段名属于独立的分享协议，不能随本地迁移标注的移除而改变。
 _TEMPLATE_FIELDS = {
     "Info": {"Name": "name", "RootPath": "root_path"},
     "Game": {
@@ -76,7 +76,7 @@ logger = get_logger("通用脚本分享")
 
 
 class GeneralShareStore(Protocol):
-    """查询脚本并提交字段更新，不向专项暴露宿主配置中心。"""
+    """查询脚本并提交字段更新，不向专项暴露宿主数据中心。"""
 
     def get_script(self, uid: UUID) -> ConfigEntry | None: ...
 
@@ -91,7 +91,14 @@ class GeneralShareCenter(Protocol):
     ) -> Any: ...
 
     async def upload_config(
-        self, display_name: str, description: str, config: dict[str, Any]
+        self,
+        display_name: str,
+        description: str,
+        config: dict[str, Any],
+        *,
+        username: str,
+        file_id: int | None,
+        change_note: str,
     ) -> dict[str, Any]: ...
 
 
@@ -116,11 +123,11 @@ class GeneralShareService:
         self, script_id: str, config_key: str, version_no: int | None
     ) -> None:
         """下载模板并更新已提供字段，保留本地账号、Webhook 和历史格式兼容。"""
-        logger.info(f"从配置中心加载托管配置: {script_id} - {config_key}")
+        logger.info(f"从数据中心加载托管配置: {script_id} - {config_key}")
         self._get_script(script_id)
         data = await self._config_center.download_template(config_key, version_no)
         if not isinstance(data, dict) or not isinstance(data.get("Script"), dict):
-            raise ConfigCenterError("配置文件不是通用托管配置, 无法导入")
+            raise DataCenterError("配置文件不是通用托管配置, 无法导入")
 
         # 网页端手工上传的模板也可能携带账号数据；这些内容不参与导入。
         fields = {}
@@ -129,7 +136,7 @@ class GeneralShareService:
                 continue
             raw = data[group]
             if not isinstance(raw, dict):
-                raise ConfigCenterError(f"模板中的 {group} 必须是对象")
+                raise DataCenterError(f"模板中的 {group} 必须是对象")
             fields[current] = {
                 name: raw[key]
                 for key, name in _TEMPLATE_FIELDS[group].items()
@@ -162,17 +169,26 @@ class GeneralShareService:
         config_name: str,
         description: str,
         acknowledged: bool,
+        *,
+        username: str,
+        file_id: int | None,
+        change_note: str,
     ) -> None:
         """重新检查当前配置，存在未确认风险时阻止上传。"""
-        logger.info(f"上传配置到配置中心: {script_id} - {config_name}")
+        logger.info(f"上传配置到数据中心: {script_id} - {config_name}")
         if self._get_script(script_id).is_locked:
-            raise ConfigCenterError("脚本正在运行，无法上传配置")
+            raise DataCenterError("脚本正在运行，无法上传配置")
         config, risks = self.build_share_config(script_id, config_name)
         if risks and not acknowledged:
             logger.warning(f"分享前检查到 {len(risks)} 项待确认内容, 已阻止上传")
-            raise ConfigCenterError("配置中仍有可能泄露隐私的内容, 请确认后再分享")
+            raise DataCenterError("配置中仍有可能泄露隐私的内容, 请确认后再分享")
         await self._config_center.upload_config(
-            display_name=config_name, description=description, config=config
+            display_name=config_name,
+            description=description,
+            config=config,
+            username=username,
+            file_id=file_id,
+            change_note=change_note,
         )
 
 

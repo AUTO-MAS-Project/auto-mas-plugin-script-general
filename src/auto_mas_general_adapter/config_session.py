@@ -30,6 +30,7 @@ from auto_mas_core.utils import ProcessManager, get_logger
 
 from .launch import launch_script, stop_previous_script
 from .tools.backup_archive import mas_config_dir
+from .weekly import day_directory, save_day
 
 logger = get_logger("通用脚本设置")
 
@@ -57,14 +58,19 @@ class ScriptConfigTask(ScriptConfigWorker):
         )
         self.use_mas_config = self.config_base != CONFIG_BASE_NATIVE
         self.launched = False
+        self.rotation = config.weekly if config is not None else None
 
     async def prepare(self):
-        if {"plan_id", "plan_day"} & self.user_info.info.params.keys():
-            raise ValueError("暂不支持按日编辑通用计划配置")
         self.mas_dir = mas_config_dir(
             self.script_info.script_id, self.user_info.user_id
         )
 
+        self.weekly = bool(
+            self.rotation and self.rotation.enabled and not self.task_info.view_only
+        )
+        if self.weekly:
+            self.use_mas_config = True
+            self.mas_dir = day_directory(self.mas_dir.parent, self.rotation.edit_day)
         self.general_process_manager = ProcessManager()
         self.wait_event = asyncio.Event()
 
@@ -141,7 +147,7 @@ class ScriptConfigTask(ScriptConfigWorker):
         # 下发前归档 MAS 配置到账号池（下发源，会话保存会覆盖它；指纹去重，
         # 失败不阻断会话）。General 的 ConfigFile 恒按账号，无 owner 解耦；
         # 查看会话的 ConfigFile 即刚恢复的备份，无需再归档
-        if not self.task_info.view_only:
+        if not self.task_info.view_only and not self.weekly:
             from .tools.backup_archive import archive_mas_runtime_backup
 
             archive_mas_runtime_backup(
@@ -180,6 +186,14 @@ class ScriptConfigTask(ScriptConfigWorker):
     def _save_config(self):
         if not self.use_mas_config:
             logger.info("脚本原生来源配置：跳过回写独立配置")
+            return
+
+        if self.weekly:
+            save_day(
+                self.script_config_path,
+                self.mas_dir,
+                self.script_config.script.config_path_mode,
+            )
             return
 
         # 源是用户自己填的脚本配置位置，可能压根不存在（路径填错、脚本还没生成过
