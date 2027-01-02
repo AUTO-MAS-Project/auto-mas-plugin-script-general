@@ -52,6 +52,14 @@ class GeneralExpander(UserExpander[GeneralConfig]):
         )
 
     async def check(self) -> str | None:
+        # 配置检查或备份可能在派发前失败。先上报无人可运行，有候选时仍由实际派发确认。
+        if self.task_info.mode == TaskMode.AUTO_PROXY and not any(
+            (account := self.resolve_user(user)) is not None
+            and self.can_run_user(account)
+            for user in self.script_info.users.values()
+        ):
+            self.report_account_admission(False)
+
         config = self.script_config
         script, game = config.script, config.game_options
         if not script.script_path:

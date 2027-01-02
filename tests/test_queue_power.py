@@ -1,8 +1,8 @@
-"""任务创建、信息树身份与内建/插件分流的隔离回归。"""
+"""队列指定账号的准入结果与完成后电源操作。"""
 
 import asyncio
 from typing import cast
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from app.core import Publisher
@@ -107,9 +107,16 @@ async def test_queue_power_after_selected_account_deleted_during_pre_script(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("expired", [True, False])
-@pytest.mark.parametrize("failure", ["missing_log", "device"])
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        ("missing_log", "未填写日志路径"),
+        ("device", "模拟器已被占用"),
+        ("snapshot", "原生配置文件被占用"),
+    ],
+)
 async def test_general_queue_power_when_preparation_fails(
-    scheduler, isolated_app_paths, tmp_path, monkeypatch, expired, failure
+    scheduler, tmp_path, monkeypatch, expired, failure, reason
 ):
     manager, scripts, queues, sid = scheduler
     script = scripts[sid]
@@ -119,7 +126,7 @@ async def test_general_queue_power_when_preparation_fails(
     script.script.script_path = executable
     script.script.config_path_mode = "File"
     script.script.config_path = tmp_path / "settings.ini"
-    if failure == "device":
+    if failure != "missing_log":
         script.script.log_path = tmp_path / "script.log"
     await script.commit()
     if expired:
@@ -134,13 +141,16 @@ async def test_general_queue_power_when_preparation_fails(
     items.add(QueueItem, payload={"Info": {"ScriptId": sid, "UserIds": [first]}})
     await items.commit()
 
-    subscribe_device = AsyncMock(side_effect=RuntimeError("模拟器已被占用"))
-    monkeypatch.chdir(isolated_app_paths.work_path)
-    monkeypatch.setattr(manager, "plugin_expander", GeneralExpander)
-    monkeypatch.setattr("auto_mas_general_adapter.manager.Notify", AsyncMock())
-    monkeypatch.setattr(
-        "app.task.script_expander.acquire_configured_device", subscribe_device
-    )
+    if failure == "device":
+        monkeypatch.setattr(
+            "app.task.script_expander.acquire_configured_device",
+            AsyncMock(side_effect=RuntimeError(reason)),
+        )
+    elif failure == "snapshot":
+        monkeypatch.setattr(
+            "auto_mas_general_adapter.native_config.commit_native_file_snapshot",
+            Mock(side_effect=PermissionError(reason)),
+        )
 
     with patch("app.core.Power.set_signal", AsyncMock()) as set_signal:
         task_id = await manager.start(
@@ -150,9 +160,8 @@ async def test_general_queue_power_when_preparation_fails(
         await asyncio.wait_for(run.accomplish.wait(), 4)
 
     (row,) = run.task_info.script_list
-    subscribe_device.assert_awaited_once()
-    if failure == "missing_log":
-        assert row.status == "异常"
+    assert row.status == "异常"
+    assert reason in row.log
     assert [user.user_id for user in row.user_list] == [str(first)]
     if expired:
         set_signal.assert_not_awaited()
